@@ -1,0 +1,19 @@
+=== Performant Wholesale Prices for WooCommerce ===
+Tags: wholesale, role based pricing, tiered pricing, woocommerce, b2b
+Requires at least: 6.8
+Tested up to: 7.2
+Requires PHP: 8.0
+Stable tag: 0.1.0
+License: GPLv2 or later
+License URI: https://www.gnu.org/licenses/gpl-2.0.html
+
+A price for each customer role and quantity price breaks, with the regular price never touched; optionally hide prices until login.
+
+== Description ==
+
+Performant Wholesale Prices for WooCommerce is in development and not yet released.
+
+== Changelog ==
+
+= 0.1.0 =
+* In development.
