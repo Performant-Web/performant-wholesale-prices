@@ -94,6 +94,28 @@ class ProductFieldsTest extends WP_UnitTestCase {
 		$this->assertSame( '100', get_post_meta( $product->get_id(), '_regular_price', true ) );
 	}
 
+	public function test_a_stored_price_is_shown_localized_and_round_trips_on_a_comma_store() {
+		include_once WC_ABSPATH . 'includes/admin/wc-meta-box-functions.php';
+		update_option( 'woocommerce_price_decimal_sep', ',' );
+		update_option( 'woocommerce_price_thousand_sep', '.' );
+		$product = $this->product();
+		Store::save_prices( $product->get_id(), array( 'wholesale' => '80.5' ) );
+
+		$GLOBALS['product_object'] = wc_get_product( $product->get_id() ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals
+		ob_start();
+		ProductFields::render();
+		$html = ob_get_clean();
+		$this->assertStringContainsString( 'value="80,5"', $html );
+
+		// Post back the value the merchant saw: an untouched save must keep 80.5.
+		$this->post( array( 'wholesale' => '80,5' ) );
+		$this->save( wc_get_product( $product->get_id() ) );
+		$this->assertSame( array( 'wholesale' => '80.5' ), Store::prices( $product->get_id() ) );
+
+		update_option( 'woocommerce_price_decimal_sep', '.' );
+		update_option( 'woocommerce_price_thousand_sep', ',' );
+	}
+
 	public function test_bad_amounts_are_not_stored_and_the_old_value_stays() {
 		$product = $this->product();
 		Store::save_prices( $product->get_id(), array( 'wholesale' => '70' ) );

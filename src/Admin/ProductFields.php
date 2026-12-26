@@ -101,7 +101,7 @@ final class ProductFields {
 				'placeholder' => $field['placeholder'],
 				/* translators: 1: role name, 2: currency symbol */
 				'label'       => sprintf( __( '%1$s price (%2$s)', 'performant-wholesale-prices-for-woocommerce' ), $name, get_woocommerce_currency_symbol() ),
-				'value'       => $price,
+				'value'       => '' === $price ? '' : wc_format_localized_price( $price ),
 				'description' => $field['description'],
 				'desc_tip'    => false,
 			)
