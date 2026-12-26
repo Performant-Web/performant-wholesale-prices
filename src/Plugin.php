@@ -61,6 +61,9 @@ final class Plugin {
 
 		Visibility\Api::register();
 
+		// Registers nothing for a visitor when prices are shown to everyone (SPEC §10).
+		Visibility\Schema::register();
+
 		if ( is_admin() ) {
 			Admin\Settings::register();
 			Admin\ProductFields::register();

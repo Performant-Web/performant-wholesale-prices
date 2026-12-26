@@ -30,6 +30,29 @@ final class Display {
 	private static $skipped = null;
 
 	/**
+	 * Whether the dealer prices are switched off for now, so WooCommerce reads the store's own prices.
+	 *
+	 * @var bool
+	 */
+	private static bool $suspended = false;
+
+	/**
+	 * Run a callback with the dealer prices switched off, as a visitor sees them (structured data, L7).
+	 *
+	 * @param callable $callback What to run.
+	 * @return mixed What the callback returns.
+	 */
+	public static function without_dealer_prices( callable $callback ) {
+		$was             = self::$suspended;
+		self::$suspended = true;
+		try {
+			return $callback();
+		} finally {
+			self::$suspended = $was;
+		}
+	}
+
+	/**
 	 * Hook the getters. Safe to call more than once.
 	 */
 	public static function register(): void {
@@ -132,7 +155,7 @@ final class Display {
 	 * @return string[]
 	 */
 	private static function viewer_roles(): array {
-		if ( 0 === get_current_user_id() || self::excluded() ) {
+		if ( self::$suspended || 0 === get_current_user_id() || self::excluded() ) {
 			return array();
 		}
 		return RoleList::user_roles();
