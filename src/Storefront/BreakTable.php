@@ -37,12 +37,12 @@ final class BreakTable {
 			return;
 		}
 		if ( $product->is_type( 'variable' ) ) {
-			echo '<div class="perfwhole-breaks-slot"></div>';
+			echo '<div class="perfwhole-margin-slot"></div><div class="perfwhole-breaks-slot"></div>';
 			return;
 		}
 		if ( $product->is_type( 'simple' ) ) {
-			// Already escaped by render().
-			echo self::render( $product, self::rows( $product, $roles ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+			// Already escaped by margin_lines() and render().
+			echo self::margin_lines( $product, $roles ) . self::render( $product, self::rows( $product, $roles ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
 		}
 	}
 
@@ -59,11 +59,13 @@ final class BreakTable {
 		if ( array() === $roles || ! is_array( $data ) || ! $variation instanceof WC_Product ) {
 			return $data;
 		}
-		$rows = self::rows( $variation, $roles );
-		if ( count( $rows ) >= 2 ) {
+		$rows   = self::rows( $variation, $roles );
+		$margin = self::margin_lines( $variation, $roles );
+		if ( count( $rows ) >= 2 || '' !== $margin ) {
 			wp_enqueue_script( self::SCRIPT, plugins_url( 'assets/break-table.js', PERFWHOLE_FILE ), array( 'jquery', 'wc-add-to-cart-variation' ), PERFWHOLE_VERSION, true );
 		}
 		$data['perfwhole_breaks'] = self::render( $variation, $rows );
+		$data['perfwhole_margin'] = $margin;
 		return $data;
 	}
 
@@ -120,17 +122,86 @@ final class BreakTable {
 		if ( count( $rows ) < 2 ) {
 			return '';
 		}
-		$text  = static fn( string $key, string $text ): string => (string) apply_filters( 'perfwhole_message', $text, $key );
-		$html  = '<table class="perfwhole-breaks"><caption>' . esc_html( $text( 'breaks_caption', __( 'Buy more, pay less', 'performant-wholesale-prices-for-woocommerce' ) ) ) . '</caption>';
-		$html .= '<thead><tr><th scope="col">' . esc_html( $text( 'breaks_quantity', __( 'Quantity', 'performant-wholesale-prices-for-woocommerce' ) ) ) . '</th>';
-		$html .= '<th scope="col">' . esc_html( $text( 'breaks_price', __( 'Price per unit', 'performant-wholesale-prices-for-woocommerce' ) ) ) . '</th></tr></thead><tbody>';
+		$text   = static fn( string $key, string $text ): string => (string) apply_filters( 'perfwhole_message', $text, $key );
+		$html   = '<table class="perfwhole-breaks"><caption>' . esc_html( $text( 'breaks_caption', __( 'Buy more, pay less', 'performant-wholesale-prices-for-woocommerce' ) ) ) . '</caption>';
+		$html  .= '<thead><tr><th scope="col">' . esc_html( $text( 'breaks_quantity', __( 'Quantity', 'performant-wholesale-prices-for-woocommerce' ) ) ) . '</th>';
+		$html  .= '<th scope="col">' . esc_html( $text( 'breaks_price', __( 'Price per unit', 'performant-wholesale-prices-for-woocommerce' ) ) ) . '</th>';
+		$html  .= '<th scope="col">' . esc_html( $text( 'breaks_margin', __( 'Your margin', 'performant-wholesale-prices-for-woocommerce' ) ) ) . '</th></tr></thead><tbody>';
+		$retail = self::list_amount( $product );
 		foreach ( $rows as $row ) {
 			/* translators: %d: the quantity the price starts at */
 			$from  = sprintf( $text( 'breaks_from', __( 'From %d', 'performant-wholesale-prices-for-woocommerce' ) ), $row['from'] );
 			$cost  = wc_price( (float) wc_get_price_to_display( $product, array( 'price' => $row['price'] ) ) );
-			$html .= '<tr><td>' . esc_html( $from ) . '</td><td>' . wp_kses_post( $cost ) . '</td></tr>';
+			$html .= '<tr><td>' . esc_html( $from ) . '</td><td>' . wp_kses_post( $cost ) . '</td><td>' . wp_kses_post( self::margin_text( $retail, self::display( $product, $row['price'] ) ) ) . '</td></tr>';
 		}
 		return $html . '</tbody></table>';
+	}
+
+	/**
+	 * "Suggested retail price", "Your price" and "Your margin" at quantity 1; empty when there is no price.
+	 * The margin line is left out when the list price is not above the dealer's price (SPEC F10).
+	 *
+	 * @param WC_Product $product A simple product or a variation.
+	 * @param string[]   $roles   The viewer's dealer roles.
+	 */
+	public static function margin_lines( WC_Product $product, array $roles ): string {
+		$price = Resolver::resolve( $product, $roles, 1 )->price;
+		if ( '' === $price || ! is_numeric( $price ) ) {
+			return '';
+		}
+		$text   = static fn( string $key, string $text ): string => (string) apply_filters( 'perfwhole_message', $text, $key );
+		$retail = self::list_amount( $product );
+		$mine   = self::display( $product, (float) $price );
+		$lines  = array(
+			array( $text( 'list_price', __( 'Suggested retail price', 'performant-wholesale-prices-for-woocommerce' ) ), wc_price( $retail ) ),
+			array( $text( 'your_price', __( 'Your price', 'performant-wholesale-prices-for-woocommerce' ) ), wc_price( $mine ) ),
+		);
+		$margin = self::margin_text( $retail, $mine );
+		if ( '' !== $margin ) {
+			$lines[] = array( $text( 'your_margin', __( 'Your margin', 'performant-wholesale-prices-for-woocommerce' ) ), $margin );
+		}
+		$html = '<div class="perfwhole-margin">';
+		foreach ( $lines as $line ) {
+			$html .= '<p>' . esc_html( $line[0] ) . ' ' . wp_kses_post( $line[1] ) . '</p>';
+		}
+		return $html . '</div>';
+	}
+
+	/**
+	 * The list price as shown: the item's own, else its parent's, else its regular price.
+	 *
+	 * @param WC_Product $product A simple product or a variation.
+	 */
+	private static function list_amount( WC_Product $product ): float {
+		$stored = Store::list_price( $product->get_id() );
+		if ( null === $stored && $product->get_parent_id() > 0 ) {
+			$stored = Store::list_price( $product->get_parent_id() );
+		}
+		$amount = null !== $stored ? $stored : (string) get_post_meta( $product->get_id(), '_regular_price', true );
+		return self::display( $product, is_numeric( $amount ) ? (float) $amount : 0.0 );
+	}
+
+	/**
+	 * An amount as the store shows it (tax display, F5).
+	 *
+	 * @param WC_Product $product Product.
+	 * @param float      $amount  Stored amount.
+	 */
+	private static function display( WC_Product $product, float $amount ): float {
+		return (float) wc_get_price_to_display( $product, array( 'price' => $amount ) );
+	}
+
+	/**
+	 * "{margin} ({percent}%)" for display amounts; empty when the list price is not above the price.
+	 *
+	 * @param float $retail Display list price.
+	 * @param float $price Display price.
+	 */
+	private static function margin_text( float $retail, float $price ): string {
+		if ( $retail <= $price ) {
+			return '';
+		}
+		return wc_price( $retail - $price ) . ' (' . (int) round( ( $retail - $price ) / $retail * 100 ) . '%)';
 	}
 
 	/**
