@@ -25,3 +25,4 @@ Performant Wholesale Prices for WooCommerce is in development and not yet releas
 * Settings: "Allow coupons for dealer roles" (on by default); when off, a dealer's coupons are refused in the cart, the blocks and the Store API, and removed from a cart they bring with them.
 * Product page: a dealer sees a "Buy more, pay less" table of their own quantity prices, on a simple product and on each variation of a variable one (it changes when a variation is chosen); visitors and other roles see nothing.
 * Who sees prices: when prices are hidden, a visitor sees "Log in to see prices" (linking to My Account and back to the product) instead of the price and the add to cart button; adding by link is refused with "Log in to buy", and a cart made before the setting changed is emptied.
+* WooCommerce → Wholesale price check: pick a product or variation, a role or "Visitor" and a quantity to see the price and every step behind it; read-only, for shop managers.
