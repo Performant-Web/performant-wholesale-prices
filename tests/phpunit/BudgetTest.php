@@ -78,6 +78,17 @@ class BudgetTest extends WP_UnitTestCase {
 		$this->assertSame( $without, $with );
 	}
 
+	public function test_everyone_visibility_adds_no_queries_to_the_shop() {
+		update_option( 'perfwhole_visibility', 'everyone' );
+		Display::register();
+		\Performant\WholesalePrices\Visibility\Storefront::register();
+		$with = $this->shop_queries();
+		$this->unhook();
+		$without = $this->shop_queries();
+		delete_option( 'perfwhole_visibility' );
+		$this->assertSame( $without, $with );
+	}
+
 	public function test_dealer_adds_at_most_two_queries() {
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'wholesale' ) ) );
 		$this->unhook();

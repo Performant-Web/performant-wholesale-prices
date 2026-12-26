@@ -142,6 +142,12 @@ final class BreakTable {
 		if ( 0 === get_current_user_id() || ( is_admin() && ! wp_doing_ajax() ) ) {
 			return array();
 		}
-		return RoleList::user_roles();
+		/**
+		 * The dealer roles a break table is shown for. The visibility setting empties it for a viewer who may not see prices.
+		 *
+		 * @param string[] $roles The viewer's dealer roles.
+		 */
+		$roles = apply_filters( 'perfwhole_break_table_roles', RoleList::user_roles() );
+		return $roles;
 	}
 }

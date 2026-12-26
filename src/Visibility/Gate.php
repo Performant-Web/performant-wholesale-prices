@@ -48,11 +48,20 @@ final class Gate {
 				'sanitize_callback' => array( self::class, 'sanitize_roles' ),
 			)
 		);
+		// The storefront checks the autoloaded options only, so the mode must always be autoloaded.
+		add_action( 'add_option_' . self::MODE_OPTION, array( self::class, 'autoload_mode' ) );
 		foreach ( array( self::LOGIN_OPTION, self::DENIED_OPTION ) as $option ) {
 			register_setting( 'perfwhole', $option, $text );
 			add_action( 'add_option_' . $option, array( self::class, 'drop_blank' ), 10, 2 );
 			add_action( 'update_option_' . $option, array( self::class, 'drop_blank' ), 10, 3 );
 		}
+	}
+
+	/**
+	 * Make sure the mode option is autoloaded.
+	 */
+	public static function autoload_mode(): void {
+		wp_set_option_autoload( self::MODE_OPTION, true );
 	}
 
 	/**

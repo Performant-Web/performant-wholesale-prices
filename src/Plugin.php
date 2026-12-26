@@ -56,6 +56,9 @@ final class Plugin {
 		// Registered whatever the role list: the callbacks return at once for a visitor, so the list is not read here.
 		Storefront\BreakTable::register();
 
+		// Hooks nothing when prices are shown to everyone (SPEC §10).
+		Visibility\Storefront::register();
+
 		if ( is_admin() ) {
 			Admin\Settings::register();
 			Admin\ProductFields::register();
