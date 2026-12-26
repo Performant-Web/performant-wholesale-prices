@@ -38,6 +38,7 @@ Simple and variable products, and their variations, get role prices. Grouped pro
 * Settings screen under WooCommerce → Wholesale Prices: choose which roles are dealer roles, or add one Dealer role with a button.
 * Product screen: a price and up to 10 quantity breaks for each dealer role on simple and variable products, with a message for each value that is not saved.
 * Product and variation screens: a "List price" field for the suggested retail price; dealers see it as "Suggested retail price" with "Your price" and "Your margin" on the product page (and a margin column in the break table); nobody else sees it, with a message when a value is not saved.
+* Request a Quote: a product it marks quote-only gets no role price, break table, margin lines or login line from this plugin.
 * Cart, checkout and the Cart and Checkout blocks: each line is priced by its own quantity (a dealer's break applies per line), and re-priced when the shopper logs in or out.
 * Settings: "Allow coupons for dealer roles" (on by default); when off, a dealer's coupons are refused in the cart, the blocks and the Store API, and removed from a cart they bring with them.
 * Product page: a dealer sees a "Buy more, pay less" table of their own quantity prices, on a simple product and on each variation of a variable one (it changes when a variation is chosen); visitors and other roles see nothing.
