@@ -66,6 +66,9 @@ final class Plugin {
 		// Registers nothing for a visitor when prices are shown to everyone (SPEC §10).
 		Visibility\Schema::register();
 
+		// Hooks nothing unless the owner turned coupons off for dealers (SPEC §10).
+		Coupons\DealerSwitch::register();
+
 		if ( is_admin() ) {
 			Admin\Settings::register();
 			Admin\ProductFields::register();
