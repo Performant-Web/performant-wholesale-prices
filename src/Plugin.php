@@ -49,6 +49,8 @@ final class Plugin {
 		// The callbacks do nothing for a visitor and for a viewer without a dealer role, so this costs no query.
 		Prices\Display::register();
 
+		Prices\Cache::register();
+
 		if ( is_admin() ) {
 			Admin\Settings::register();
 			Admin\ProductFields::register();
