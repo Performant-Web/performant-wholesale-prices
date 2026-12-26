@@ -73,6 +73,7 @@ final class Plugin {
 			Admin\Settings::register();
 			Admin\ProductFields::register();
 			Admin\VariationFields::register();
+			Admin\PriceCheck::register();
 		}
 
 		/**
