@@ -1,0 +1,82 @@
+<?php
+/**
+ * Showing a dealer price writes nothing (SPEC Must never 1, L8).
+ *
+ * @package Performant\WholesalePrices
+ */
+
+namespace Performant\WholesalePrices\Tests;
+
+use Performant\WholesalePrices\Prices\Display;
+use Performant\WholesalePrices\Prices\Store;
+use Performant\WholesalePrices\Roles\RoleList;
+use WC_Product_Simple;
+use WP_UnitTestCase;
+
+/**
+ * Price meta and the lookup table are the same after rendering as a dealer.
+ */
+class NoWriteTest extends WP_UnitTestCase {
+
+	public function set_up() {
+		parent::set_up();
+		add_role( 'wholesale', 'Wholesale' );
+		update_option( RoleList::OPTION, array( 'wholesale' ) );
+		Display::register();
+	}
+
+	public function tear_down() {
+		wp_set_current_user( 0 );
+		delete_option( RoleList::OPTION );
+		remove_role( 'wholesale' );
+		parent::tear_down();
+	}
+
+	/**
+	 * Price meta and lookup rows of the given products.
+	 *
+	 * @param int[] $ids Product ids.
+	 */
+	private function snapshot( array $ids ): array {
+		global $wpdb;
+		$out = array();
+		foreach ( $ids as $id ) {
+			$out[ $id ] = array(
+				get_post_meta( $id, '_price', true ),
+				get_post_meta( $id, '_regular_price', true ),
+				get_post_meta( $id, '_sale_price', true ),
+				$wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$wpdb->prefix}wc_product_meta_lookup WHERE product_id = %d", $id ), ARRAY_A ), // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			);
+		}
+		return $out;
+	}
+
+	public function test_rendering_as_a_dealer_changes_no_price_data() {
+		$ids = array();
+		for ( $i = 0; $i < 3; $i++ ) {
+			$product = new WC_Product_Simple();
+			$product->set_status( 'publish' );
+			$product->set_regular_price( '100' );
+			$product->set_sale_price( '85' );
+			$product->save();
+			Store::save_prices( $product->get_id(), array( 'wholesale' => '80' ) );
+			$ids[] = $product->get_id();
+		}
+		$before = $this->snapshot( $ids );
+
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'wholesale' ) ) );
+		foreach ( $ids as $id ) {
+			$view = wc_get_product( $id );
+			$view->get_price_html();
+		}
+		$this->go_to( '/?post_type=product' );
+		WC()->include_template_functions();
+		wc_set_loop_prop( 'total', $GLOBALS['wp_query']->found_posts );
+		wc_set_loop_prop( 'is_paginated', false );
+		ob_start();
+		woocommerce_content();
+		ob_end_clean();
+
+		$this->assertSame( $before, $this->snapshot( $ids ) );
+	}
+}
