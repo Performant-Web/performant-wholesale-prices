@@ -1,0 +1,157 @@
+<?php
+/**
+ * Works out the unit price of a product for a set of dealer roles and a quantity (SPEC F5).
+ *
+ * @package Performant\WholesalePrices
+ */
+
+namespace Performant\WholesalePrices\Prices;
+
+use WC_Product;
+
+/**
+ * Reads only: it never writes meta, options or transients, and never returns more than the store price (SPEC §6, §7).
+ */
+final class Resolver {
+
+	/**
+	 * Resolve the unit price.
+	 *
+	 * @param WC_Product $product  A simple product or a variation; other types get the store price.
+	 * @param string[]   $roles    The viewer's dealer roles.
+	 * @param int        $quantity Quantity; below 1 counts as 1.
+	 */
+	public static function resolve( WC_Product $product, array $roles, int $quantity = 1 ): Result {
+		$quantity = max( 1, $quantity );
+		$store    = (string) $product->get_price( 'edit' );
+		$steps    = array();
+		if ( '' === $store ) {
+			return new Result( '', null, 'store', $steps );
+		}
+		$steps[] = self::step( 'store', null, $store, true );
+		if ( $product->is_on_sale( 'edit' ) && '' !== (string) $product->get_sale_price( 'edit' ) ) {
+			$steps[] = self::step( 'sale', null, (string) $product->get_sale_price( 'edit' ), true );
+		}
+
+		$best = new Result( $store, null, 'store', array() );
+		if ( $product->is_type( array( 'simple', 'variation' ) ) ) {
+			foreach ( array_unique( $roles ) as $role ) {
+				$candidate = self::candidate( $product, (string) $role, $quantity );
+				if ( null === $candidate ) {
+					continue;
+				}
+				list( $amount, $source ) = $candidate;
+				$wins                    = (float) $amount <= (float) $store;
+				$steps[]                 = self::step( $wins ? $source : 'role-ignored', (string) $role, $amount, $wins );
+				if ( $wins && ( 'store' === $best->source || (float) $amount < (float) $best->price ) ) {
+					$best = new Result( $amount, (string) $role, $source, array() );
+				}
+			}
+		}
+
+		return self::filtered( $best, $store, $product, $roles, $quantity, $steps );
+	}
+
+	/**
+	 * Apply the perfwhole_price filter, then cap the result at the store price (Must never 4).
+	 *
+	 * @param Result     $best     The winner so far.
+	 * @param string     $store    The store price.
+	 * @param WC_Product $product  Product.
+	 * @param string[]   $roles    Roles.
+	 * @param int        $quantity Quantity.
+	 * @param array      $steps    Steps so far.
+	 * @phpstan-param list<array{rule: string, role: string|null, amount: string, applied: bool}> $steps
+	 */
+	private static function filtered( Result $best, string $store, WC_Product $product, array $roles, int $quantity, array $steps ): Result {
+		/**
+		 * The unit price a dealer pays. It is capped at the store price afterwards.
+		 *
+		 * @param string     $price    The price.
+		 * @param WC_Product $product  The product or variation.
+		 * @param string[]   $roles    The viewer's dealer roles.
+		 * @param int        $quantity The quantity.
+		 */
+		$price = (string) apply_filters( 'perfwhole_price', $best->price, $product, $roles, $quantity );
+		if ( $price !== $best->price && ( ! is_numeric( $price ) || (float) $price > (float) $store ) ) {
+			$steps[] = self::step( 'cap', null, $store, true );
+			return new Result( $store, null, 'store', $steps );
+		}
+		return new Result( $price, $price === $best->price ? $best->role : null, $best->source, $steps );
+	}
+
+	/**
+	 * The break or role price for one role, and which it is; null when the role has neither.
+	 *
+	 * @param WC_Product $product  Product or variation.
+	 * @param string     $role     Role slug.
+	 * @param int        $quantity Quantity.
+	 * @return array|null
+	 * @phpstan-return array{0: string, 1: string}|null
+	 */
+	private static function candidate( WC_Product $product, string $role, int $quantity ): ?array {
+		$ids = array( $product->get_id() );
+		if ( $product->get_parent_id() > 0 ) {
+			$ids[] = $product->get_parent_id();
+		}
+
+		$break = null;
+		foreach ( $ids as $id ) {
+			$rows = Store::breaks( $id )[ $role ] ?? array();
+			if ( array() !== $rows ) {
+				$break = self::break_price( $rows, $quantity );
+				break;
+			}
+		}
+		if ( null !== $break ) {
+			return array( $break, 'break' );
+		}
+
+		foreach ( $ids as $id ) {
+			$price = Store::prices( $id )[ $role ] ?? '';
+			if ( '' !== $price ) {
+				return array( $price, 'role' );
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * The price of the row with the largest quantity not above the one asked for.
+	 *
+	 * @param array $rows     Rows of array( 'qty' => int, 'price' => string ).
+	 * @param int   $quantity Quantity.
+	 * @return string|null
+	 * @phpstan-param list<array{qty: int, price: string}> $rows
+	 */
+	private static function break_price( array $rows, int $quantity ): ?string {
+		$found = null;
+		$best  = 0;
+		foreach ( $rows as $row ) {
+			if ( (int) $row['qty'] <= $quantity && (int) $row['qty'] > $best ) {
+				$best  = (int) $row['qty'];
+				$found = (string) $row['price'];
+			}
+		}
+		return $found;
+	}
+
+	/**
+	 * One step of the explanation.
+	 *
+	 * @param string      $rule    Rule name.
+	 * @param string|null $role    Role.
+	 * @param string      $amount  Amount.
+	 * @param bool        $applied Whether it was used.
+	 * @return array
+	 * @phpstan-return array{rule: string, role: string|null, amount: string, applied: bool}
+	 */
+	private static function step( string $rule, ?string $role, string $amount, bool $applied ): array {
+		return array(
+			'rule'    => $rule,
+			'role'    => $role,
+			'amount'  => $amount,
+			'applied' => $applied,
+		);
+	}
+}
