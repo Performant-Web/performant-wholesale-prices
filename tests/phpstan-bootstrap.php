@@ -25,14 +25,29 @@ if ( ! function_exists( 'wc_get_price_decimals' ) ) {
 	}
 }
 
-// WooCommerce classes and functions the product fields call, for PHPStan only.
+// WooCommerce classes and functions the product fields and the resolver call, for PHPStan only.
 if ( ! class_exists( 'WC_Product' ) ) {
 	class WC_Product {
 		public function get_id(): int {
 			return 0;
 		}
+		public function get_parent_id(): int {
+			return 0;
+		}
 		public function get_type(): string {
 			return 'simple';
+		}
+		/** @param string $context */
+		public function get_price( $context = 'view' ): string {
+			return '';
+		}
+		/** @param string $context */
+		public function get_sale_price( $context = 'view' ): string {
+			return '';
+		}
+		/** @param string $context */
+		public function is_on_sale( $context = 'view' ): bool {
+			return false;
 		}
 		/** @param string|string[] $type */
 		public function is_type( $type ): bool {
@@ -47,6 +62,16 @@ if ( ! class_exists( 'WC_Product' ) ) {
 if ( ! class_exists( 'WC_Admin_Meta_Boxes' ) ) {
 	class WC_Admin_Meta_Boxes {
 		public static function add_error( string $text ): void {}
+	}
+}
+
+if ( ! function_exists( 'wc_get_product' ) ) {
+	/**
+	 * @param mixed $the_product Product or id.
+	 * @return WC_Product|false
+	 */
+	function wc_get_product( $the_product = false ) {
+		return false;
 	}
 }
 
