@@ -67,6 +67,7 @@ final class Plugin {
 		if ( is_admin() ) {
 			Admin\Settings::register();
 			Admin\ProductFields::register();
+			Admin\VariationFields::register();
 		}
 
 		/**

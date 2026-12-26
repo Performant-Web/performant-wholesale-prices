@@ -249,7 +249,7 @@ Terms. A **dealer role** is a role the owner listed in settings. A **role price*
 | 10 | `Visibility\Schema` | Removes prices from structured data and feeds WooCommerce writes, when hidden | 7 |
 | 11 | `Coupons\DealerSwitch` | Refuses coupons for dealer roles when the switch is off | 1 |
 | 12 | `Storefront\BreakTable` | The "Buy more, pay less" table and the margin lines; the variation script | 3 |
-| 13 | `Admin\ProductFields` (with `Admin\FieldMessages`, the rejection texts) | The role, break and list price fields on the product and on each variation, saved with nonce and capability | 2 |
+| 13 | `Admin\ProductFields` (with `Admin\VariationFields` for each variation and `Admin\FieldMessages`, the rejection texts) | The role, break and list price fields on the product and on each variation, saved with nonce and capability | 2 |
 | 14 | `Admin\Settings` | The one settings screen | 1 |
 | 15 | `Admin\PriceCheck` | The price check screen | 3 |
 | 16 | `Admin\Warnings` | Editor warnings and the Site Health test | 2, 3 |
@@ -300,7 +300,7 @@ For developers: function `perfwhole_get_price( $product, $user_id = null, $quant
 | Component (path) | Flows (§8) | Roles |
 | --- | --- | --- |
 | `src/Roles/RoleList`, `src/Admin/Settings` | F1, F7, F8 | administrator |
-| `src/Prices/Store`, `src/Admin/ProductFields` | F2, F3, F4, F10 | administrator, shop_manager |
+| `src/Prices/Store`, `src/Admin/ProductFields`, `src/Admin/VariationFields` | F2, F3, F4, F10 | administrator, shop_manager |
 | `src/Prices/Resolver`, `src/Api` | F5, F11 | administrator, shop_manager, dealer |
 | `src/Prices/Display`, `src/Storefront/BreakTable` | F3, F4, F5, F10 | guest, dealer |
 | `src/Prices/CartPricing` | F4, F6 | guest, dealer |

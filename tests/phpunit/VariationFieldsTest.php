@@ -1,13 +1,13 @@
 <?php
 /**
- * Admin\ProductFields on a variation (SPEC §8 F3, F4).
+ * Admin\VariationFields on a variation (SPEC §8 F3, F4).
  *
  * @package Performant\WholesalePrices
  */
 
 namespace Performant\WholesalePrices\Tests;
 
-use Performant\WholesalePrices\Admin\ProductFields;
+use Performant\WholesalePrices\Admin\VariationFields;
 use Performant\WholesalePrices\Prices\Store;
 use WC_Admin_Meta_Boxes;
 use WC_Product_Variable;
@@ -84,7 +84,7 @@ class VariationFieldsTest extends WP_UnitTestCase {
 	}
 
 	private function save( WC_Product_Variation $variation ): void {
-		ProductFields::save_variation( $variation, 0 );
+		VariationFields::save_variation( $variation, 0 );
 		$variation->save();
 	}
 
@@ -147,6 +147,47 @@ class VariationFieldsTest extends WP_UnitTestCase {
 		$this->assertSame( $stored, Store::breaks( $v->get_id() ) );
 	}
 
+	public function test_a_rejected_amount_keeps_the_earlier_price() {
+		$v = $this->variation();
+		Store::save_prices( $v->get_id(), array( 'wholesale' => '80' ) );
+		foreach ( array( 'abc', '-5' ) as $bad ) {
+			$this->clear_errors();
+			$this->post( array( 'wholesale' => $bad ) );
+			$this->save( wc_get_product( $v->get_id() ) );
+			$this->assertStringContainsString( 'Variation #' . $v->get_id() . ': Wholesale price was not saved', $this->errors() );
+			$this->assertSame( array( 'wholesale' => '80' ), Store::prices( $v->get_id() ) );
+		}
+	}
+
+	public function test_rising_and_duplicate_break_rows_are_rejected_with_their_texts() {
+		$v     = $this->variation();
+		$cases = array(
+			'row 2: the price is above the row before it.' => array( array( '10', '50' ), array( '20', '60' ) ),
+			'row 2: quantity 10 is used twice.'            => array( array( '10', '50' ), array( '10', '40' ) ),
+		);
+		foreach ( $cases as $text => $rows ) {
+			$this->clear_errors();
+			$this->post(
+				array(),
+				array(
+					'wholesale' => array(
+						array(
+							'qty'   => $rows[0][0],
+							'price' => $rows[0][1],
+						),
+						array(
+							'qty'   => $rows[1][0],
+							'price' => $rows[1][1],
+						),
+					),
+				)
+			);
+			$this->save( wc_get_product( $v->get_id() ) );
+			$this->assertStringContainsString( 'Variation #' . $v->get_id() . ': Quantity breaks for Wholesale were not saved: ' . $text, $this->errors() );
+			$this->assertSame( array(), Store::breaks( $v->get_id() ) );
+		}
+	}
+
 	public function test_a_stored_variation_price_is_shown_localized_and_round_trips_on_a_comma_store() {
 		include_once WC_ABSPATH . 'includes/admin/wc-meta-box-functions.php';
 		update_option( 'woocommerce_price_decimal_sep', ',' );
@@ -155,7 +196,7 @@ class VariationFieldsTest extends WP_UnitTestCase {
 		Store::save_prices( $v->get_id(), array( 'wholesale' => '80.5' ) );
 
 		ob_start();
-		ProductFields::render_variation( 0, array(), get_post( $v->get_id() ) );
+		VariationFields::render_variation( 0, array(), get_post( $v->get_id() ) );
 		$this->assertStringContainsString( 'value="80,5"', ob_get_clean() );
 
 		$this->post( array( 'wholesale' => '80,5' ) );
@@ -171,12 +212,12 @@ class VariationFieldsTest extends WP_UnitTestCase {
 		$v    = $this->variation();
 		$post = get_post( $v->get_id() );
 		ob_start();
-		ProductFields::render_variation( 0, array(), $post );
+		VariationFields::render_variation( 0, array(), $post );
 		$this->assertStringContainsString( 'placeholder="Store price"', ob_get_clean() );
 
 		Store::save_prices( $this->parent_id, array( 'wholesale' => '80' ) );
 		ob_start();
-		ProductFields::render_variation( 0, array(), $post );
+		VariationFields::render_variation( 0, array(), $post );
 		$html = ob_get_clean();
 		$this->assertStringContainsString( 'placeholder="Product price: 80"', $html );
 		$this->assertStringContainsString( 'Uses the product&#039;s quantity breaks', $html );
