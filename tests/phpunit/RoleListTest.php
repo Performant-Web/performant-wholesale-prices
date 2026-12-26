@@ -44,19 +44,30 @@ class RoleListTest extends WP_UnitTestCase {
 		get_role( 'administrator' )->remove_cap( 'manage_woocommerce' );
 	}
 
-	public function test_sanitize_keeps_existing_roles_only_and_changes_no_user() {
+	public function test_sanitize_keeps_existing_roles_only() {
 		add_role( 'wholesale', 'Wholesale' );
 		add_role( 'contractor', 'Contractor' );
-		$user   = self::factory()->user->create( array( 'role' => 'subscriber' ) );
+
+		$this->assertSame(
+			array( 'wholesale', 'contractor' ),
+			RoleList::sanitize( array( 'wholesale', 'contractor', 'nope', 'wholesale', array( 'x' ) ) )
+		);
+		$this->assertSame( array(), RoleList::sanitize( 'wholesale' ) );
+	}
+
+	public function test_saving_the_option_through_the_settings_api_changes_no_user_role() {
+		add_role( 'wholesale', 'Wholesale' );
+		add_role( 'contractor', 'Contractor' );
+		self::factory()->user->create( array( 'role' => 'wholesale' ) );
+		self::factory()->user->create( array( 'role' => 'subscriber' ) );
 		$before = $this->all_user_roles();
 
-		$clean = RoleList::sanitize( array( 'wholesale', 'contractor', 'nope', 'wholesale', array( 'x' ) ) );
-		update_option( 'perfwhole_roles', $clean );
+		Settings::register_setting();
+		update_option( 'perfwhole_roles', array( 'wholesale', 'contractor', 'nope', 'wholesale', array( 'x' ) ) );
 
+		$this->assertSame( array( 'wholesale', 'contractor' ), get_option( 'perfwhole_roles' ) );
 		$this->assertSame( array( 'wholesale', 'contractor' ), RoleList::listed() );
-		$this->assertSame( array(), RoleList::sanitize( 'wholesale' ) );
 		$this->assertSame( $before, $this->all_user_roles() );
-		$this->assertNotEmpty( $user );
 	}
 
 	public function test_unknown_stored_slug_is_ignored_not_deleted() {
@@ -96,8 +107,35 @@ class RoleListTest extends WP_UnitTestCase {
 		$this->assertSame( array( 'x1' ), RoleList::user_roles( $user ) );
 	}
 
-	public function test_settings_capability_is_manage_woocommerce() {
-		$this->assertSame( 'manage_woocommerce', Settings::capability() );
+	public function test_a_subscriber_cannot_save_the_settings_but_a_shop_manager_can() {
+		Settings::register();
+		// options.php checks this capability for the option page; WordPress's own filter name.
+		// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core's hook name for our page.
+		$capability = (string) apply_filters( 'option_page_capability_perfwhole', 'manage_options' );
+
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'subscriber' ) ) );
+		$this->assertFalse( current_user_can( $capability ), 'options.php would refuse a subscriber.' );
+
+		// A shop manager is the role WooCommerce gives manage_woocommerce; this test grants it so
+		// it does not depend on the role set up in this database, and puts the role back after.
+		$role    = get_role( 'shop_manager' );
+		$created = null === $role;
+		if ( $created ) {
+			$role = add_role( 'shop_manager', 'Shop manager', array( 'read' => true ) );
+		}
+		$granted = ! $role->has_cap( 'manage_woocommerce' );
+		$role->add_cap( 'manage_woocommerce' );
+		try {
+			wp_set_current_user( self::factory()->user->create( array( 'role' => 'shop_manager' ) ) );
+			$this->assertTrue( current_user_can( $capability ), 'options.php would accept a shop manager.' );
+		} finally {
+			if ( $granted ) {
+				$role->remove_cap( 'manage_woocommerce' );
+			}
+			if ( $created ) {
+				remove_role( 'shop_manager' );
+			}
+		}
 	}
 
 	public function test_button_refuses_a_subscriber_with_403() {
