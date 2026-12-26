@@ -214,4 +214,138 @@ class BreaksTest extends WP_UnitTestCase {
 		$data = wc_get_product( $parent->get_id() )->get_available_variations();
 		$this->assertStringContainsString( 'From 12', $data[1]['perfwhole_breaks'] );
 	}
+
+	/**
+	 * Render a block of the single product template for the product of the page.
+	 *
+	 * @param string $block   Block name.
+	 * @param int    $post_id Product id.
+	 */
+	private function render_block_for( string $block, int $post_id ): string {
+		$this->go_to( get_permalink( $post_id ) );
+		$GLOBALS['product'] = wc_get_product( $post_id ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound
+		$html               = do_blocks( '<!-- wp:' . $block . ' /-->' );
+		return $html;
+	}
+
+	/**
+	 * The add-to-cart blocks of a block theme's single product template.
+	 *
+	 * @return string[]
+	 */
+	private function add_to_cart_blocks(): array {
+		$registry = \WP_Block_Type_Registry::get_instance();
+		return array_values(
+			array_filter(
+				array( 'woocommerce/add-to-cart-form', 'woocommerce/add-to-cart-with-options' ),
+				array( $registry, 'is_registered' )
+			)
+		);
+	}
+
+	public function test_block_theme_add_to_cart_blocks_hold_the_simple_table_once() {
+		$product = $this->simple();
+		$this->login( 'wholesale' );
+		foreach ( $this->add_to_cart_blocks() as $block ) {
+			$html = $this->render_block_for( $block, $product->get_id() );
+			$this->assertSame( 1, substr_count( $html, 'class="perfwhole-breaks"' ), $block );
+		}
+		wp_set_current_user( 0 );
+		foreach ( $this->add_to_cart_blocks() as $block ) {
+			$this->assertStringNotContainsString( 'perfwhole-breaks', $this->render_block_for( $block, $product->get_id() ), $block );
+		}
+	}
+
+	public function test_block_theme_add_to_cart_blocks_hold_the_variable_slot_once() {
+		list( $parent ) = $this->variable();
+		$this->login( 'wholesale' );
+		foreach ( $this->add_to_cart_blocks() as $block ) {
+			$html = $this->render_block_for( $block, $parent->get_id() );
+			$this->assertSame( 1, substr_count( $html, 'perfwhole-breaks-slot' ), $block );
+		}
+		wp_set_current_user( 0 );
+		foreach ( $this->add_to_cart_blocks() as $block ) {
+			$this->assertStringNotContainsString( 'perfwhole-breaks-slot', $this->render_block_for( $block, $parent->get_id() ), $block );
+		}
+	}
+
+	/**
+	 * A variable product with more variations than WooCommerce's AJAX threshold; only the first has breaks.
+	 *
+	 * @param bool $with_breaks Whether one variation has breaks.
+	 * @return array{0: WC_Product_Variable, 1: int[]}
+	 */
+	private function big_variable( bool $with_breaks ): array {
+		// WooCommerce's own filter.
+		// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound
+		$count   = (int) apply_filters( 'woocommerce_ajax_variation_threshold', 30, null ) + 1;
+		$options = array();
+		for ( $i = 1; $i <= $count; $i++ ) {
+			$options[] = 'v' . $i;
+		}
+		$attribute = new WC_Product_Attribute();
+		$attribute->set_name( 'Size' );
+		$attribute->set_options( $options );
+		$attribute->set_visible( true );
+		$attribute->set_variation( true );
+		$parent = new WC_Product_Variable();
+		$parent->set_status( 'publish' );
+		$parent->set_attributes( array( $attribute ) );
+		$parent->save();
+		$ids = array();
+		foreach ( $options as $size ) {
+			$variation = new WC_Product_Variation();
+			$variation->set_parent_id( $parent->get_id() );
+			$variation->set_attributes( array( 'size' => $size ) );
+			$variation->set_regular_price( '100' );
+			$variation->set_status( 'publish' );
+			$variation->save();
+			$ids[] = $variation->get_id();
+		}
+		if ( $with_breaks ) {
+			Store::save_breaks( $ids[0], array( 'wholesale' => self::rows( array( 6 => '90' ) ) ) );
+		}
+		WC_Product_Variable::sync( $parent->get_id() );
+		return array( wc_get_product( $parent->get_id() ), $ids );
+	}
+
+	/**
+	 * What the product page does for a product above the threshold: no variation data on load.
+	 *
+	 * @param WC_Product_Variable $product Product.
+	 * @return int Queries used.
+	 */
+	private function page_load_queries( WC_Product_Variable $product ): int {
+		global $wpdb;
+		$GLOBALS['product'] = $product; // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound
+		$before             = $wpdb->num_queries;
+		ob_start();
+		BreakTable::print_table();
+		ob_end_clean();
+		return $wpdb->num_queries - $before;
+	}
+
+	public function test_product_above_the_ajax_threshold_enqueues_the_script_for_a_dealer() {
+		list( $parent, $ids ) = $this->big_variable( true );
+		$this->assertGreaterThan( 30, count( $parent->get_children() ) );
+
+		wp_set_current_user( 0 );
+		$visitor_queries = $this->page_load_queries( wc_get_product( $parent->get_id() ) );
+		$this->assertFalse( wp_script_is( 'perfwhole-break-table', 'enqueued' ) );
+
+		$this->login( 'wholesale' );
+		$dealer_queries = $this->page_load_queries( wc_get_product( $parent->get_id() ) );
+		$this->assertTrue( wp_script_is( 'perfwhole-break-table', 'enqueued' ) );
+		$this->assertLessThanOrEqual( 2, $dealer_queries - $visitor_queries );
+
+		$data = wc_get_product( $parent->get_id() )->get_available_variation( $ids[0] );
+		$this->assertStringContainsString( 'From 6', $data['perfwhole_breaks'] );
+	}
+
+	public function test_product_above_the_ajax_threshold_without_breaks_enqueues_nothing() {
+		list( $parent ) = $this->big_variable( false );
+		$this->login( 'wholesale' );
+		$this->page_load_queries( wc_get_product( $parent->get_id() ) );
+		$this->assertFalse( wp_script_is( 'perfwhole-break-table', 'enqueued' ) );
+	}
 }

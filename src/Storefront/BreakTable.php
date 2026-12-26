@@ -37,6 +37,10 @@ final class BreakTable {
 			return;
 		}
 		if ( $product->is_type( 'variable' ) ) {
+			if ( self::loads_variations_by_ajax( $product ) && self::has_variation_breaks( $product->get_id() ) ) {
+				// No variation data on page load, so add_variation_table() has not run; get_variation's AJAX call applies it.
+				self::enqueue();
+			}
 			echo '<div class="perfwhole-margin-slot"></div><div class="perfwhole-breaks-slot"></div>';
 			return;
 		}
@@ -62,11 +66,47 @@ final class BreakTable {
 		$rows   = self::rows( $variation, $roles );
 		$margin = self::margin_lines( $variation, $roles );
 		if ( count( $rows ) >= 2 || '' !== $margin ) {
-			wp_enqueue_script( self::SCRIPT, plugins_url( 'assets/break-table.js', PERFWHOLE_FILE ), array( 'jquery', 'wc-add-to-cart-variation' ), PERFWHOLE_VERSION, true );
+			self::enqueue();
 		}
 		$data['perfwhole_breaks'] = self::render( $variation, $rows );
 		$data['perfwhole_margin'] = $margin;
 		return $data;
+	}
+
+	/**
+	 * Enqueue the script that swaps the table.
+	 */
+	private static function enqueue(): void {
+		wp_enqueue_script( self::SCRIPT, plugins_url( 'assets/break-table.js', PERFWHOLE_FILE ), array( 'jquery', 'wc-add-to-cart-variation' ), PERFWHOLE_VERSION, true );
+	}
+
+	/**
+	 * Whether WooCommerce leaves the variations to its get_variation AJAX call (more than the threshold).
+	 *
+	 * @param WC_Product $product Variable product.
+	 */
+	private static function loads_variations_by_ajax( WC_Product $product ): bool {
+		// WooCommerce's own filter.
+		$threshold = (int) apply_filters( 'woocommerce_ajax_variation_threshold', 30, $product ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound
+		return count( $product->get_children() ) > $threshold;
+	}
+
+	/**
+	 * One query: does the product or any of its variations have a break table stored?
+	 *
+	 * @param int $product_id Variable product id.
+	 */
+	private static function has_variation_breaks( int $product_id ): bool {
+		global $wpdb;
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		return null !== $wpdb->get_var(
+			$wpdb->prepare(
+				"SELECT 1 FROM {$wpdb->postmeta} m INNER JOIN {$wpdb->posts} p ON p.ID = m.post_id WHERE m.meta_key = %s AND ( p.ID = %d OR p.post_parent = %d ) LIMIT 1", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+				Store::META_BREAKS,
+				$product_id,
+				$product_id
+			)
+		);
 	}
 
 	/**
