@@ -172,7 +172,66 @@ class CartPricingTest extends WP_UnitTestCase {
 		$response = rest_do_request( $request );
 		$this->assertSame( 201, $response->get_status() );
 		$data = json_decode( wp_json_encode( $response->get_data() ), true );
-		$this->assertSame( '7200', $data['prices']['price'] ?? $data['items'][0]['prices']['price'] );
+		$this->assertSame( '7200', $data['items'][0]['prices']['price'] );
+	}
+
+	public function test_real_logout_does_not_leave_a_dealer_price_in_the_cart() {
+		$this->dealer();
+		WC()->cart->add_to_cart( $this->product->get_id(), 12 );
+		$this->assertSame( array( 72.0 ), $this->unit_prices() );
+		WC()->session->set( 'cart', WC()->cart->get_cart_for_session() );
+		WC()->session->save_data();
+
+		wp_logout();
+		WC()->session->init();
+		WC()->cart->get_cart_from_session();
+		foreach ( $this->unit_prices() as $price ) {
+			$this->assertNotContains( $price, array( 72.0, 80.0 ) );
+		}
+	}
+
+	public function test_real_login_prices_a_stored_cart_for_the_dealer() {
+		$id = self::factory()->user->create(
+			array(
+				'role'       => 'wholesale',
+				'user_login' => 'dealerlogin',
+				'user_pass'  => 'Dealer-pass-1',
+			)
+		);
+		WC()->cart->add_to_cart( $this->product->get_id(), 12 );
+		$this->assertSame( array( 85.0 ), $this->unit_prices() );
+		WC()->session->set( 'cart', WC()->cart->get_cart_for_session() );
+		WC()->session->save_data();
+
+		$user = wp_signon(
+			array(
+				'user_login'    => 'dealerlogin',
+				'user_password' => 'Dealer-pass-1',
+			)
+		);
+		$this->assertSame( $id, $user->ID );
+		// wp_signon() sets the cookie; the next request reads it and sets the user.
+		wp_set_current_user( $user->ID );
+		WC()->session->init();
+		WC()->cart->get_cart_from_session();
+		$this->assertSame( array( 72.0 ), $this->unit_prices() );
+	}
+
+	public function test_variation_line_is_priced_at_its_break() {
+		$variable = new \WC_Product_Variable();
+		$variable->set_name( 'Shirt' );
+		$variable->set_status( 'publish' );
+		$variable->save();
+		$variation = new \WC_Product_Variation();
+		$variation->set_parent_id( $variable->get_id() );
+		$variation->set_regular_price( '100' );
+		$variation->set_status( 'publish' );
+		$variation->save();
+		Store::save_prices( $variation->get_id(), array( 'wholesale' => '80' ) );
+		$this->set_break( $variation->get_id(), '72' );
+		$this->dealer();
+		WC()->cart->add_to_cart( $variable->get_id(), 12, $variation->get_id() );
+		$this->assertSame( array( 72.0 ), $this->unit_prices() );
 	}
 
 	public function test_order_keeps_the_charged_price() {
