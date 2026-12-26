@@ -29,6 +29,7 @@ class VisibilityStorefrontTest extends WP_UnitTestCase {
 		'woocommerce_loop_add_to_cart_link'    => 'loop_link',
 		'woocommerce_add_to_cart_validation'   => 'validate_add',
 		'woocommerce_login_form_end'           => 'login_redirect_field',
+		'woocommerce_available_variation'      => 'variation_data',
 		'perfwhole_break_table_roles'          => 'break_table_roles',
 	);
 
@@ -102,6 +103,50 @@ class VisibilityStorefrontTest extends WP_UnitTestCase {
 		}
 		// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- WooCommerce's hook.
 		$this->assertSame( '', apply_filters( 'woocommerce_loop_add_to_cart_link', '<a>Add</a>', $this->simple() ) );
+	}
+
+	public function test_autoload_is_restored_on_update_and_admin_init() {
+		Gate::register();
+		$this->hide();
+		update_option( Gate::MODE_OPTION, 'roles', false );
+		update_option( Gate::MODE_OPTION, 'logged_in', false );
+		$this->assertArrayHasKey( Gate::MODE_OPTION, wp_load_alloptions( true ) );
+
+		wp_set_option_autoload( Gate::MODE_OPTION, false );
+		$this->assertArrayNotHasKey( Gate::MODE_OPTION, wp_load_alloptions( true ) );
+		$this->assertNotFalse( has_action( 'admin_init', array( Gate::class, 'restore_autoload' ) ) );
+		Gate::restore_autoload();
+		$this->assertArrayHasKey( Gate::MODE_OPTION, wp_load_alloptions( true ) );
+		Storefront::register();
+		$this->assertNotFalse( has_filter( 'woocommerce_get_price_html', array( Storefront::class, 'price_html' ) ) );
+		remove_action( 'admin_init', array( Gate::class, 'restore_autoload' ) );
+		remove_action( 'add_option_' . Gate::MODE_OPTION, array( Gate::class, 'autoload_mode' ) );
+		remove_action( 'update_option_' . Gate::MODE_OPTION, array( Gate::class, 'autoload_mode' ) );
+	}
+
+	public function test_variation_data_carries_no_price_for_a_visitor() {
+		$this->hide();
+		$parent    = $this->variable();
+		$variation = wc_get_product( $parent->get_children()[0] );
+		$data      = $parent->get_available_variation( $variation );
+		$this->assertSame( '', (string) $data['display_price'] );
+		$this->assertSame( '', (string) $data['display_regular_price'] );
+		$this->assertStringNotContainsString( '100', $data['price_html'] );
+		$this->assertStringContainsString( 'Log in to see prices', $data['price_html'] );
+		$this->assertFalse( $data['is_purchasable'] );
+
+		// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- WooCommerce's template global.
+		$GLOBALS['product'] = $parent;
+		ob_start();
+		woocommerce_variable_add_to_cart();
+		$form = ob_get_clean();
+		unset( $GLOBALS['product'] );
+		$this->assertStringNotContainsString( wc_price( 100 ), $form );
+		$this->assertStringNotContainsString( '"display_price":100', $form );
+
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$data = $parent->get_available_variation( $variation );
+		$this->assertEquals( 100, $data['display_price'] );
 	}
 
 	public function test_variation_is_not_purchasable() {

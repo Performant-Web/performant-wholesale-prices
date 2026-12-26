@@ -26,6 +26,7 @@ final class Storefront {
 		add_filter( 'woocommerce_variation_is_purchasable', array( self::class, 'purchasable' ), 9999 );
 		add_filter( 'woocommerce_loop_add_to_cart_link', array( self::class, 'loop_link' ), 9999 );
 		add_filter( 'woocommerce_add_to_cart_validation', array( self::class, 'validate_add' ), 9999 );
+		add_filter( 'woocommerce_available_variation', array( self::class, 'variation_data' ), 9999 );
 		add_filter( 'perfwhole_break_table_roles', array( self::class, 'break_table_roles' ) );
 		add_action( 'woocommerce_login_form_end', array( self::class, 'login_redirect_field' ) );
 	}
@@ -93,6 +94,23 @@ final class Storefront {
 			wc_add_notice( __( 'Log in to buy', 'performant-wholesale-prices-for-woocommerce' ), 'error' );
 		}
 		return false;
+	}
+
+	/**
+	 * No price in the variation data WooCommerce prints into data-product_variations.
+	 *
+	 * @param mixed $data Variation data.
+	 * @return mixed
+	 */
+	public static function variation_data( $data ) {
+		if ( Gate::can_see_prices() || ! is_array( $data ) ) {
+			return $data;
+		}
+		$data['display_price']         = '';
+		$data['display_regular_price'] = '';
+		$data['price_html']            = self::price_html( '' );
+		$data['is_purchasable']        = false;
+		return $data;
 	}
 
 	/**
