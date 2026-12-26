@@ -229,6 +229,7 @@ final class Settings {
 						<p class="description"><?php esc_html_e( 'Customers with a ticked role get that role\'s prices.', 'performant-wholesale-prices-for-woocommerce' ); ?></p>
 					</fieldset></td>
 				</tr></table>
+				<?php SettingsHelp::render(); ?>
 				<table class="form-table" role="presentation"><tr>
 					<th scope="row"><?php esc_html_e( 'Coupons', 'performant-wholesale-prices-for-woocommerce' ); ?></th>
 					<td><fieldset>

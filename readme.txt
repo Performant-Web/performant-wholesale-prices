@@ -13,6 +13,23 @@ A price for each customer role and quantity price breaks, with the regular price
 
 Performant Wholesale Prices for WooCommerce is in development and not yet released.
 
+= How prices combine =
+
+For a customer with a dealer role, the price per unit is worked out this way:
+
+1. A role price replaces the regular price for customers with that role.
+2. If the store's sale price is lower, the lower price applies.
+3. From its quantity, a quantity break replaces the role price, per cart line.
+4. A customer is never charged more than the store's current price: a role price above it is ignored.
+5. A customer with several dealer roles gets the lowest price.
+6. Coupons apply afterwards.
+
+Example: regular price 100, sale price 85, Wholesale price 80, Wholesale break from 12: 72. A visitor pays 85; a Wholesale customer pays 80, or 72 from 12 units; if the sale price is changed to 70, the Wholesale customer pays 70; a Wholesale role price of 120 is above the store's price of 85, so it is ignored.
+
+= Product types =
+
+Simple and variable products, and their variations, get role prices. Grouped products are priced through their simple children. Bundles, subscriptions and other product types keep their own prices.
+
 == Changelog ==
 
 = 0.1.0 =
@@ -31,3 +48,4 @@ Performant Wholesale Prices for WooCommerce is in development and not yet releas
 * Uninstall: deleting the plugin removes its settings, role prices, breaks, list prices and cached price ranges, on every site of a network; tick "Keep data on uninstall" on WooCommerce → Wholesale Prices to keep them. Products, orders, the store's prices and the Dealer role are never removed.
 * Tools → Site Health: a test lists up to 20 products with a price warning, each with a link, and a second test warns when a currency switcher is active, because role prices are in the base currency.
 * Dealers never see a list price struck through: on the product page and in a variable product's variation data, their own price is the regular price, so no "Was" price is shown.
+* Settings screen: a "How prices combine" section with the rules, the worked example and the product types that get role prices; the readme says the same.
