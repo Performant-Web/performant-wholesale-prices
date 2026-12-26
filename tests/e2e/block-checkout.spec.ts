@@ -76,7 +76,7 @@ test.describe( 'Checkout block: the order holds the price charged', () => {
 		await shopper.waitForURL( /order-received/, { timeout: 30000 } ).catch( async () => {
 			const notes = await shopper.locator( '.wc-block-components-validation-error, .wc-block-components-notice-banner, .is-error' ).allInnerTexts();
 			const invalid = await shopper.locator( '[aria-invalid="true"]' ).evaluateAll( ( els ) => els.map( ( e ) => e.getAttribute( 'id' ) ) );
-			throw new Error( `Order not placed. Notices: ${ notes.join( ' | ' ) }. Invalid fields: ${ invalid.join( ', ' ) }` );
+			throw new Error( `Order not placed. Notices: ${ notes.join( ' | ' ) }. Invalid fields: ${ invalid.join( ', ' ) }. Page: ${ ( await shopper.locator( '.wp-block-woocommerce-checkout' ).innerText() ).replace( /\s+/g, ' ' ).slice( 0, 1500 ) }` );
 		} );
 		await expect( shopper.locator( '.woocommerce-order-details, .wc-block-order-confirmation-totals, .wp-block-woocommerce-order-confirmation-totals' ).first() ).toContainText( '864' );
 
