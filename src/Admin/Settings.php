@@ -8,6 +8,7 @@
 namespace Performant\WholesalePrices\Admin;
 
 use Performant\WholesalePrices\Roles\RoleList;
+use Performant\WholesalePrices\Visibility\Gate;
 
 /**
  * WooCommerce → Wholesale Prices: the role checklist and the Add a Dealer role button (SPEC §8 F1).
@@ -53,6 +54,7 @@ final class Settings {
 	 * Register the option with its sanitize callback.
 	 */
 	public static function register_setting(): void {
+		Gate::register_settings();
 		register_setting(
 			'perfwhole',
 			RoleList::OPTION,
@@ -62,6 +64,52 @@ final class Settings {
 				'sanitize_callback' => array( RoleList::class, 'sanitize' ),
 			)
 		);
+	}
+
+	/**
+	 * Print the Who sees prices section.
+	 */
+	private static function render_visibility(): void {
+		$modes  = array(
+			'everyone'  => __( 'Everyone', 'performant-wholesale-prices-for-woocommerce' ),
+			'logged_in' => __( 'Logged-in customers', 'performant-wholesale-prices-for-woocommerce' ),
+			'roles'     => __( 'Chosen roles', 'performant-wholesale-prices-for-woocommerce' ),
+		);
+		$mode   = Gate::mode();
+		$chosen = Gate::roles();
+		?>
+		<h2><?php esc_html_e( 'Who sees prices', 'performant-wholesale-prices-for-woocommerce' ); ?></h2>
+		<table class="form-table" role="presentation">
+			<tr>
+				<th scope="row"><?php esc_html_e( 'Show prices to', 'performant-wholesale-prices-for-woocommerce' ); ?></th>
+				<td><fieldset>
+					<legend class="screen-reader-text"><?php esc_html_e( 'Show prices to', 'performant-wholesale-prices-for-woocommerce' ); ?></legend>
+					<?php foreach ( $modes as $value => $label ) : ?>
+						<label><input type="radio" name="<?php echo esc_attr( Gate::MODE_OPTION ); ?>" value="<?php echo esc_attr( $value ); ?>" <?php checked( $mode, $value ); ?>> <?php echo esc_html( $label ); ?></label><br>
+					<?php endforeach; ?>
+					<p class="description"><?php esc_html_e( 'Chosen roles: tick the roles below. Shop managers always see prices.', 'performant-wholesale-prices-for-woocommerce' ); ?></p>
+					<?php foreach ( wp_roles()->get_names() as $slug => $name ) : ?>
+						<label>
+							<input type="checkbox" name="<?php echo esc_attr( Gate::ROLES_OPTION ); ?>[]" value="<?php echo esc_attr( $slug ); ?>" <?php checked( in_array( $slug, $chosen, true ) ); ?>>
+							<?php echo esc_html( translate_user_role( $name ) ); ?>
+						</label><br>
+					<?php endforeach; ?>
+				</fieldset></td>
+			</tr>
+			<?php
+			$texts = array(
+				Gate::LOGIN_OPTION  => array( __( 'Text shown to visitors', 'performant-wholesale-prices-for-woocommerce' ), 'login' ),
+				Gate::DENIED_OPTION => array( __( 'Text shown to logged-in users without access', 'performant-wholesale-prices-for-woocommerce' ), 'denied' ),
+			);
+			foreach ( $texts as $option => $field ) :
+				?>
+				<tr>
+					<th scope="row"><label for="<?php echo esc_attr( $option ); ?>"><?php echo esc_html( $field[0] ); ?></label></th>
+					<td><input type="text" class="regular-text" id="<?php echo esc_attr( $option ); ?>" name="<?php echo esc_attr( $option ); ?>" value="<?php echo esc_attr( (string) get_option( $option, '' ) ); ?>" placeholder="<?php echo esc_attr( Gate::default_text( $field[1] ) ); ?>"></td>
+				</tr>
+			<?php endforeach; ?>
+		</table>
+		<?php
 	}
 
 	/**
@@ -92,6 +140,7 @@ final class Settings {
 			<?php if ( isset( $_GET['dealer-added'] ) ) : ?>
 				<div class="notice notice-success is-dismissible"><p><?php esc_html_e( 'The Dealer role was added and ticked.', 'performant-wholesale-prices-for-woocommerce' ); ?></p></div>
 			<?php endif; ?>
+			<?php settings_errors(); ?>
 			<?php if ( ! $listed ) : ?>
 				<p><?php esc_html_e( "No roles chosen. Prices are the store's own for everyone.", 'performant-wholesale-prices-for-woocommerce' ); ?></p>
 			<?php endif; ?>
@@ -110,6 +159,7 @@ final class Settings {
 						<p class="description"><?php esc_html_e( 'Customers with a ticked role get that role\'s prices.', 'performant-wholesale-prices-for-woocommerce' ); ?></p>
 					</fieldset></td>
 				</tr></table>
+				<?php self::render_visibility(); ?>
 				<?php submit_button( __( 'Save Changes', 'performant-wholesale-prices-for-woocommerce' ) ); ?>
 			</form>
 			<?php if ( ! wp_roles()->is_role( RoleList::DEALER_ROLE ) ) : ?>
