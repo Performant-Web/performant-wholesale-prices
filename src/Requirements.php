@@ -16,6 +16,7 @@ final class Requirements {
 
 	const MIN_PHP = '8.0';
 	const MIN_WP  = '6.8';
+	const MIN_WC  = '11.2';
 
 	/**
 	 * Whether the running versions meet the minimums. No translation calls, so it is safe while plugins load.
@@ -50,16 +51,71 @@ final class Requirements {
 	}
 
 	/**
-	 * Show the unmet requirements on the Plugins screen only.
+	 * Whether WooCommerce is present and at least MIN_WC. No translation calls, so it is safe at plugins_loaded.
+	 *
+	 * @param string|null $wc_version Running WooCommerce version, or null when WooCommerce is not loaded.
+	 * @return bool
+	 */
+	public static function wc_met( $wc_version ) {
+		return null !== $wc_version && version_compare( self::release( $wc_version ), self::MIN_WC, '>=' );
+	}
+
+	/**
+	 * Unmet WooCommerce requirement as a human-readable message; empty when met.
+	 *
+	 * @param string|null $wc_version Running WooCommerce version, or null when WooCommerce is not loaded.
+	 * @return string[]
+	 */
+	public static function wc_unmet( $wc_version ) {
+		if ( null === $wc_version ) {
+			return array( __( 'Performant Wholesale Prices for WooCommerce needs WooCommerce to be installed and active.', 'performant-wholesale-prices-for-woocommerce' ) );
+		}
+		if ( self::wc_met( $wc_version ) ) {
+			return array();
+		}
+		/* translators: 1: required WooCommerce version, 2: running WooCommerce version. */
+		return array( sprintf( __( 'Performant Wholesale Prices for WooCommerce needs WooCommerce %1$s or newer; this site runs %2$s.', 'performant-wholesale-prices-for-woocommerce' ), self::MIN_WC, $wc_version ) );
+	}
+
+	/**
+	 * The running WooCommerce version, or null when WooCommerce is not loaded. Read at plugins_loaded, after WooCommerce's files are in.
+	 *
+	 * @return string|null
+	 */
+	public static function wc_version() {
+		return defined( 'WC_VERSION' ) ? (string) constant( 'WC_VERSION' ) : null;
+	}
+
+	/**
+	 * Show the unmet PHP and WordPress requirements on the Plugins screen only.
 	 *
 	 * @return void
 	 */
 	public static function render_notice() {
+		self::print_notices( self::unmet( PHP_VERSION, get_bloginfo( 'version' ) ) );
+	}
+
+	/**
+	 * Show the unmet WooCommerce requirement on the Plugins screen only.
+	 *
+	 * @return void
+	 */
+	public static function render_wc_notice() {
+		self::print_notices( self::wc_unmet( self::wc_version() ) );
+	}
+
+	/**
+	 * Print each message as an error notice, but only on the Plugins screen.
+	 *
+	 * @param string[] $messages Already translated messages.
+	 * @return void
+	 */
+	private static function print_notices( array $messages ) {
 		$screen = function_exists( 'get_current_screen' ) ? get_current_screen() : null;
 		if ( ! $screen || 'plugins' !== $screen->id ) {
 			return;
 		}
-		foreach ( self::unmet( PHP_VERSION, get_bloginfo( 'version' ) ) as $message ) {
+		foreach ( $messages as $message ) {
 			printf( '<div class="notice notice-error" data-perfwhole-notice><p>%s</p></div>', esc_html( $message ) );
 		}
 	}

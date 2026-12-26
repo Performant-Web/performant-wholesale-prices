@@ -23,10 +23,25 @@ final class Plugin {
 	 * Hook everything up, once.
 	 */
 	public static function boot(): void {
+		self::boot_for( Requirements::wc_version() );
+	}
+
+	/**
+	 * Boot for a given WooCommerce version (null when it is not loaded). Without WooCommerce at the minimum,
+	 * it shows the notice and hooks nothing, so no component runs and prices stay the store's.
+	 *
+	 * @param string|null $wc_version Running WooCommerce version, or null.
+	 */
+	public static function boot_for( $wc_version ): void {
 		if ( self::$booted ) {
 			return;
 		}
 		self::$booted = true;
+
+		if ( ! Requirements::wc_met( $wc_version ) ) {
+			add_action( 'admin_notices', array( Requirements::class, 'render_wc_notice' ) );
+			return;
+		}
 
 		// The action fires only when WooCommerce is active, at its init, which comes after plugins_loaded.
 		add_action( 'before_woocommerce_init', array( self::class, 'declare_woocommerce_compatibility' ) );
