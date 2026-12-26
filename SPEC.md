@@ -374,7 +374,7 @@ Edge cases to test: a user with two dealer roles (lowest price wins); a role un-
 - **Install:** a requirement check that shows a notice on the Plugins screen, and does nothing else, when WooCommerce is missing or too old. No role is chosen or created; prices are the store's for everyone until the owner chooses.
 - **Upgrade:** meta keys never change name; a later version adds, never renames. No upgrade is needed from 0.1.
 - **Deactivate:** keeps all data and the Dealer role; everyone pays the store's prices and sees what they saw before install. Existing orders are unchanged.
-- **Uninstall:** removes the options, prices, breaks, list prices and transients, unless "Keep data on uninstall" was ticked; products and orders are never touched; the Dealer role is not removed, because users may hold it. Where the "Keep data" box lives is open (§15 item 5).
+- **Uninstall:** removes the options, prices, breaks, list prices and transients, unless "Keep data on uninstall" was ticked; products and orders are never touched; the Dealer role is not removed, because users may hold it. The box is "Keep data on uninstall" on WooCommerce → Wholesale Prices, off by default; with it ticked only the box's own option is removed. On a network, each site follows its own box.
 
 ## 15. Open questions
 
@@ -382,7 +382,7 @@ Edge cases to test: a user with two dealer roles (lowest price wins); a role un-
 2. Whether a variation's blank field should inherit a product-level amount (F3 says yes, for amounts the owner typed on the product). The developer confirms it is understandable on the screen and records it in the issue's Decisions block.
 3. Whether a break counts per cart line or across lines of the same product (F4 says per line). The developer checks how the block cart merges identical items and records the result.
 4. Whether to hide the price filter widget and "sort by price" when prices are hidden. The developer decides how the lookup table is read and records it.
-5. Where the "Keep data on uninstall" box lives (the settings screen is the likely home). Resolved by the developer; the planner records it.
+5. Where the "Keep data on uninstall" box lives. Resolved (#63, provisional): on the settings screen, WooCommerce → Wholesale Prices.
 6. Which page-cache plugins' headers are respected (`DONOTCACHEPAGE` and `Cache-Control`); the readme lists those tested. The developer lists them.
 
 ## 16. Sources
