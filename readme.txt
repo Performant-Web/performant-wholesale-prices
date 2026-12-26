@@ -20,6 +20,7 @@ Performant Wholesale Prices for WooCommerce is in development and not yet releas
 * Plugin does nothing and shows a notice on the Plugins screen when WooCommerce is missing or older than 11.2; activation stores nothing.
 * Settings screen under WooCommerce → Wholesale Prices: choose which roles are dealer roles, or add one Dealer role with a button.
 * Product screen: a price and up to 10 quantity breaks for each dealer role on simple and variable products, with a message for each value that is not saved.
+* Product and variation screens: a "List price" field for the suggested retail price (saved for display only; not shown to shoppers yet), with a message when a value is not saved.
 * Cart, checkout and the Cart and Checkout blocks: each line is priced by its own quantity (a dealer's break applies per line), and re-priced when the shopper logs in or out.
 * Product page: a dealer sees a "Buy more, pay less" table of their own quantity prices, on a simple product and on each variation of a variable one (it changes when a variation is chosen); visitors and other roles see nothing.
 * Who sees prices: when prices are hidden, a visitor sees "Log in to see prices" (linking to My Account and back to the product) instead of the price and the add to cart button; adding by link is refused with "Log in to buy", and a cart made before the setting changed is emptied.

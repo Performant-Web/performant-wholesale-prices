@@ -236,4 +236,82 @@ class ProductFieldsTest extends WP_UnitTestCase {
 
 		$this->assertLessThanOrEqual( $base + 2, $with );
 	}
+
+	/**
+	 * Post the list price field, as the screen does: the field is always posted, blank or not.
+	 *
+	 * @param string $value Typed value.
+	 * @param bool   $nonce Whether the nonce is valid.
+	 */
+	private function post_list_price( string $value, bool $nonce = true ): void {
+		$_POST = array(
+			'woocommerce_meta_nonce' => $nonce ? wp_create_nonce( 'woocommerce_save_data' ) : 'bad',
+			'perfwhole_list_price'   => $value,
+		);
+	}
+
+	public function test_list_price_is_saved_and_the_regular_price_is_unchanged() {
+		$product = $this->product();
+		$this->post_list_price( '120' );
+		$this->save( $product );
+
+		$this->assertSame( '120', Store::list_price( $product->get_id() ) );
+		$this->assertSame( '100', get_post_meta( $product->get_id(), '_regular_price', true ) );
+		$this->assertSame( '100', get_post_meta( $product->get_id(), '_price', true ) );
+	}
+
+	public function test_a_blank_list_price_deletes_the_meta() {
+		$product = $this->product();
+		$this->post_list_price( '120' );
+		$this->save( $product );
+		$this->post_list_price( '' );
+		$this->save( wc_get_product( $product->get_id() ) );
+
+		$this->assertNull( Store::list_price( $product->get_id() ) );
+		$this->assertFalse( metadata_exists( 'post', $product->get_id(), Store::META_LIST_PRICE ) );
+	}
+
+	public function test_a_bad_list_price_is_rejected_and_the_old_value_stays() {
+		$product = $this->product();
+		Store::save_list_price( $product->get_id(), '120' );
+		foreach ( array( '-5', 'abc', '12.345' ) as $bad ) {
+			$this->clear_errors();
+			$this->post_list_price( $bad );
+			$this->save( wc_get_product( $product->get_id() ) );
+			$this->assertStringContainsString( 'List price was not saved: enter a number of 0 or more with up to 2 decimals.', $this->errors() );
+			$this->assertSame( '120', Store::list_price( $product->get_id() ) );
+		}
+	}
+
+	public function test_a_list_price_shows_localized_and_round_trips_on_a_comma_store() {
+		include_once WC_ABSPATH . 'includes/admin/wc-meta-box-functions.php';
+		update_option( 'woocommerce_price_decimal_sep', ',' );
+		update_option( 'woocommerce_price_thousand_sep', '.' );
+		$product = $this->product();
+		Store::save_list_price( $product->get_id(), '120.5' );
+
+		$GLOBALS['product_object'] = wc_get_product( $product->get_id() ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals
+		ob_start();
+		ProductFields::render();
+		$this->assertStringContainsString( 'value="120,5"', ob_get_clean() );
+
+		$this->post_list_price( '120,5' );
+		$this->save( wc_get_product( $product->get_id() ) );
+		$this->assertSame( '120.5', Store::list_price( $product->get_id() ) );
+
+		update_option( 'woocommerce_price_decimal_sep', '.' );
+		update_option( 'woocommerce_price_thousand_sep', ',' );
+	}
+
+	public function test_nothing_is_saved_for_a_list_price_without_capability_or_nonce() {
+		$product = $this->product();
+		$this->post_list_price( '120', false );
+		$this->save( $product );
+		$this->assertNull( Store::list_price( $product->get_id() ) );
+
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'customer' ) ) );
+		$this->post_list_price( '120' );
+		$this->save( $product );
+		$this->assertNull( Store::list_price( $product->get_id() ) );
+	}
 }

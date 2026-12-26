@@ -64,6 +64,11 @@ final class VariationFields {
 				)
 			);
 		}
+		ProductFields::render_list_price(
+			'perfwhole_variation_list_price_' . (int) $loop,
+			'perfwhole_variation_list_price[' . (int) $loop . ']',
+			Store::list_price( $variation->ID ) ?? ''
+		);
 		echo '</div>';
 	}
 
@@ -100,6 +105,9 @@ final class VariationFields {
 		}
 		ProductFields::set_meta( $variation, Store::META_PRICES, $prices );
 		ProductFields::set_meta( $variation, Store::META_BREAKS, $breaks );
+		if ( isset( $_POST['perfwhole_variation_list_price'][ $loop ] ) && is_scalar( $_POST['perfwhole_variation_list_price'][ $loop ] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing -- verified in may_save_variation().
+			ProductFields::apply_list_price( $variation, sanitize_text_field( wp_unslash( (string) $_POST['perfwhole_variation_list_price'][ $loop ] ) ), $prefix ); // phpcs:ignore WordPress.Security.NonceVerification.Missing -- verified in may_save_variation().
+		}
 	}
 
 	/**
