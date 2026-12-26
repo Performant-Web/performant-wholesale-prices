@@ -147,6 +147,25 @@ class VariationFieldsTest extends WP_UnitTestCase {
 		$this->assertSame( $stored, Store::breaks( $v->get_id() ) );
 	}
 
+	public function test_a_stored_variation_price_is_shown_localized_and_round_trips_on_a_comma_store() {
+		include_once WC_ABSPATH . 'includes/admin/wc-meta-box-functions.php';
+		update_option( 'woocommerce_price_decimal_sep', ',' );
+		update_option( 'woocommerce_price_thousand_sep', '.' );
+		$v = $this->variation();
+		Store::save_prices( $v->get_id(), array( 'wholesale' => '80.5' ) );
+
+		ob_start();
+		ProductFields::render_variation( 0, array(), get_post( $v->get_id() ) );
+		$this->assertStringContainsString( 'value="80,5"', ob_get_clean() );
+
+		$this->post( array( 'wholesale' => '80,5' ) );
+		$this->save( wc_get_product( $v->get_id() ) );
+		$this->assertSame( array( 'wholesale' => '80.5' ), Store::prices( $v->get_id() ) );
+
+		update_option( 'woocommerce_price_decimal_sep', '.' );
+		update_option( 'woocommerce_price_thousand_sep', ',' );
+	}
+
 	public function test_placeholder_shows_the_product_price_or_store_price() {
 		include_once WC_ABSPATH . 'includes/admin/wc-meta-box-functions.php';
 		$v    = $this->variation();
