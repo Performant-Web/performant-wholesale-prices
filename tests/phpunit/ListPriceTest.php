@@ -120,7 +120,13 @@ class ListPriceTest extends WP_UnitTestCase {
 		}
 	}
 
-	public function test_variation_uses_the_parent_list_price_and_carries_margin_data() {
+	/**
+	 * A variable product (list 120 on the parent, wholesale 80 on the variation) with an optional break table.
+	 *
+	 * @param bool $with_breaks Whether the variation has a break table.
+	 * @return array{0: WC_Product_Variable, 1: WC_Product_Variation}
+	 */
+	private function variable_with_variation( bool $with_breaks ): array {
 		$parent = new WC_Product_Variable();
 		$parent->set_status( 'publish' );
 		$parent->save();
@@ -131,12 +137,44 @@ class ListPriceTest extends WP_UnitTestCase {
 		$variation->set_status( 'publish' );
 		$variation->save();
 		Store::save_prices( $variation->get_id(), array( 'wholesale' => '80' ) );
+		if ( $with_breaks ) {
+			Store::save_breaks(
+				$variation->get_id(),
+				array(
+					'wholesale' => array(
+						array(
+							'qty'   => 12,
+							'price' => '72',
+						),
+					),
+				)
+			);
+		}
 		WC_Product_Variable::sync( $parent->get_id() );
+		return array( $parent, $variation );
+	}
 
+	public function test_variation_shows_the_margin_lines_in_its_price_html() {
+		list( $parent, $variation ) = $this->variable_with_variation( false );
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'wholesale' ) ) );
-		$data = BreakTable::add_variation_table( array(), wc_get_product( $parent->get_id() ), $variation );
-		$this->assertArrayHasKey( 'perfwhole_margin', $data );
-		$this->assertStringContainsString( '120.00', $data['perfwhole_margin'] );
-		$this->assertMatchesRegularExpression( '/40\.00<\/span>.*\(33%\)/s', $data['perfwhole_margin'] );
+		$data = BreakTable::add_variation_table( array( 'price_html' => '<span class="price">80</span>' ), wc_get_product( $parent->get_id() ), $variation );
+		$this->assertStringContainsString( '120.00', $data['price_html'] );
+		$this->assertStringContainsString( 'Your margin', $data['price_html'] );
+		$this->assertMatchesRegularExpression( '/40\.00<\/span>.*\(33%\)/s', $data['price_html'] );
+		$this->assertArrayNotHasKey( 'perfwhole_margin', $data );
+	}
+
+	public function test_margin_only_variation_does_not_enqueue_the_break_table_script() {
+		list( $parent, $variation ) = $this->variable_with_variation( false );
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'wholesale' ) ) );
+		BreakTable::add_variation_table( array( 'price_html' => '' ), wc_get_product( $parent->get_id() ), $variation );
+		$this->assertFalse( wp_script_is( 'perfwhole-break-table', 'enqueued' ) );
+	}
+
+	public function test_variation_with_a_break_table_enqueues_the_break_table_script() {
+		list( $parent, $variation ) = $this->variable_with_variation( true );
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'wholesale' ) ) );
+		BreakTable::add_variation_table( array( 'price_html' => '' ), wc_get_product( $parent->get_id() ), $variation );
+		$this->assertTrue( wp_script_is( 'perfwhole-break-table', 'enqueued' ) );
 	}
 }
