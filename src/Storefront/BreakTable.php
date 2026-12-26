@@ -188,8 +188,10 @@ final class BreakTable {
 		if ( Resolver::is_quote_only( $product ) ) {
 			return '';
 		}
-		$price = Resolver::resolve( $product, $roles, 1 )->price;
-		if ( '' === $price || ! is_numeric( $price ) ) {
+		$result = Resolver::resolve( $product, $roles, 1 );
+		$price  = $result->price;
+		// A dealer with no price of their own here pays the store's price: there is no margin, and the list price stays private.
+		if ( '' === $price || ! is_numeric( $price ) || 'store' === $result->source ) {
 			return '';
 		}
 		$text   = static fn( string $key, string $text ): string => (string) apply_filters( 'perfwhole_message', $text, $key );
