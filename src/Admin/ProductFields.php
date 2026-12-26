@@ -12,6 +12,7 @@ use Performant\WholesalePrices\Roles\RoleList;
 use WC_Admin_Meta_Boxes;
 use WC_Product;
 use WP_Error;
+use WP_Post;
 
 /**
  * Shows one block per listed role and saves it with the product, through the product object's meta so a
@@ -25,6 +26,8 @@ final class ProductFields {
 	public static function register(): void {
 		add_action( 'woocommerce_product_options_general_product_data', array( self::class, 'render' ) );
 		add_action( 'woocommerce_admin_process_product_object', array( self::class, 'save' ) );
+		add_action( 'woocommerce_product_after_variable_attributes', array( self::class, 'render_variation' ), 10, 3 );
+		add_action( 'woocommerce_admin_process_variation_object', array( self::class, 'save_variation' ), 10, 2 );
 	}
 
 	/**
@@ -59,8 +62,22 @@ final class ProductFields {
 		$breaks = $id ? Store::breaks( $id ) : array();
 		$names  = wp_roles()->get_names();
 		foreach ( $roles as $role ) {
-			$name = translate_user_role( $names[ $role ] ?? $role );
-			self::render_role( $role, $name, $prices[ $role ] ?? '', $breaks[ $role ] ?? array(), $product_object instanceof WC_Product && $product_object->is_type( 'variable' ) );
+			$name     = translate_user_role( $names[ $role ] ?? $role );
+			$variable = $product_object instanceof WC_Product && $product_object->is_type( 'variable' );
+			self::render_role(
+				$role,
+				$name,
+				$prices[ $role ] ?? '',
+				$breaks[ $role ] ?? array(),
+				array(
+					'id'          => 'perfwhole_price_' . $role,
+					'name'        => 'perfwhole_price[' . $role . ']',
+					'breaks'      => 'perfwhole_breaks[' . $role . ']',
+					'description' => $variable ? __( 'Used for every variation whose own field is blank.', 'performant-wholesale-prices-for-woocommerce' ) : '',
+					'placeholder' => '',
+					'empty'       => '',
+				)
+			);
 		}
 		echo '</div>';
 	}
@@ -73,29 +90,33 @@ final class ProductFields {
 	 * @param string $price    Stored price.
 	 * @param array  $rows     Stored break rows.
 	 * @phpstan-param list<array{qty: int, price: string}> $rows
-	 * @param bool   $variable Whether the product is variable.
+	 * @param array  $field    Field ids and names: id, name, breaks, description, placeholder, empty (summary note).
+	 * @phpstan-param array<string, string> $field
 	 */
-	private static function render_role( string $role, string $name, string $price, array $rows, bool $variable ): void {
-		$description = $variable ? __( 'Used for every variation whose own field is blank.', 'performant-wholesale-prices-for-woocommerce' ) : '';
+	private static function render_role( string $role, string $name, string $price, array $rows, array $field ): void {
 		woocommerce_wp_text_input(
 			array(
-				'id'          => 'perfwhole_price_' . $role,
-				'name'        => 'perfwhole_price[' . $role . ']',
+				'id'          => $field['id'],
+				'name'        => $field['name'],
+				'placeholder' => $field['placeholder'],
 				/* translators: 1: role name, 2: currency symbol */
 				'label'       => sprintf( __( '%1$s price (%2$s)', 'performant-wholesale-prices-for-woocommerce' ), $name, get_woocommerce_currency_symbol() ),
 				'value'       => $price,
-				'description' => $description,
+				'description' => $field['description'],
 				'desc_tip'    => false,
 			)
 		);
 		echo '<div class="form-field"><details><summary>';
 		/* translators: %s: role name */
 		echo esc_html( sprintf( __( 'Quantity breaks for %s', 'performant-wholesale-prices-for-woocommerce' ), $name ) );
+		if ( array() === $rows && '' !== $field['empty'] ) {
+			echo ' <em>(' . esc_html( $field['empty'] ) . ')</em>';
+		}
 		echo '</summary><table><thead><tr><th>' . esc_html__( 'From quantity', 'performant-wholesale-prices-for-woocommerce' ) . '</th><th>' . esc_html__( 'Price', 'performant-wholesale-prices-for-woocommerce' ) . '</th></tr></thead><tbody>';
 		for ( $n = 0; $n < Store::MAX_BREAKS; $n++ ) {
 			$qty   = isset( $rows[ $n ]['qty'] ) ? (string) $rows[ $n ]['qty'] : '';
 			$value = isset( $rows[ $n ]['price'] ) ? (string) $rows[ $n ]['price'] : '';
-			$base  = 'perfwhole_breaks[' . $role . '][' . $n . ']';
+			$base  = $field['breaks'] . '[' . $n . ']';
 			/* translators: %d: row number */
 			$qty_label = sprintf( __( 'From quantity, row %d', 'performant-wholesale-prices-for-woocommerce' ), $n + 1 );
 			/* translators: %d: row number */
@@ -170,11 +191,12 @@ final class ProductFields {
 	 * @param string $role   Role slug.
 	 * @param string $name   Role display name.
 	 * @param string $raw    Posted value.
+	 * @param string $prefix Text put before a message.
 	 */
-	private static function apply_price( array &$prices, string $role, string $name, string $raw ): void {
+	private static function apply_price( array &$prices, string $role, string $name, string $raw, string $prefix = '' ): void {
 		$clean = Store::parse_amount( $raw );
 		if ( is_wp_error( $clean ) ) {
-			WC_Admin_Meta_Boxes::add_error( self::amount_message( $clean, $name ) );
+			WC_Admin_Meta_Boxes::add_error( $prefix . FieldMessages::amount( $clean, $name ) );
 			return;
 		}
 		if ( '' === $clean ) {
@@ -184,7 +206,7 @@ final class ProductFields {
 		$prices[ $role ] = $clean;
 		if ( 0.0 === (float) $clean ) {
 			/* translators: %s: role name */
-			WC_Admin_Meta_Boxes::add_error( sprintf( __( '%1$s price is 0: %1$s customers get this product free.', 'performant-wholesale-prices-for-woocommerce' ), $name ) );
+			WC_Admin_Meta_Boxes::add_error( $prefix . sprintf( __( '%1$s price is 0: %1$s customers get this product free.', 'performant-wholesale-prices-for-woocommerce' ), $name ) );
 		}
 	}
 
@@ -197,13 +219,14 @@ final class ProductFields {
 	 * @param string $name   Role display name.
 	 * @param array  $rows   Posted rows.
 	 * @phpstan-param list<mixed> $rows
+	 * @param string $prefix Text put before a message.
 	 */
-	private static function apply_breaks( array &$breaks, string $role, string $name, array $rows ): void {
+	private static function apply_breaks( array &$breaks, string $role, string $name, array $rows, string $prefix = '' ): void {
 		$clean = Store::parse_breaks( $rows );
 		if ( is_wp_error( $clean ) ) {
 			$row = (int) ( $clean->get_error_data()['row'] ?? 0 );
 			/* translators: 1: role name, 2: the reason, which names the row */
-			WC_Admin_Meta_Boxes::add_error( sprintf( __( 'Quantity breaks for %1$s were not saved: %2$s', 'performant-wholesale-prices-for-woocommerce' ), $name, self::break_message( $clean, $row, $rows ) ) );
+			WC_Admin_Meta_Boxes::add_error( $prefix . sprintf( __( 'Quantity breaks for %1$s were not saved: %2$s', 'performant-wholesale-prices-for-woocommerce' ), $name, FieldMessages::reason( $clean, $row, $rows ) ) );
 			return;
 		}
 		if ( array() === $clean ) {
@@ -211,6 +234,97 @@ final class ProductFields {
 			return;
 		}
 		$breaks[ $role ] = $clean;
+	}
+
+	/**
+	 * Print the role fields inside one variation.
+	 *
+	 * @param int     $loop           Index of the variation on the screen.
+	 * @param array   $variation_data Variation data.
+	 * @phpstan-param array<string, mixed> $variation_data
+	 * @param WP_Post $variation      Variation post.
+	 */
+	public static function render_variation( $loop, $variation_data, $variation ): void {
+		unset( $variation_data );
+		$roles = RoleList::listed();
+		if ( array() === $roles ) {
+			return;
+		}
+		$parent_id = (int) $variation->post_parent;
+		$parent    = Store::prices( $parent_id );
+		$prices    = Store::prices( $variation->ID );
+		$breaks    = Store::breaks( $variation->ID );
+		$names     = wp_roles()->get_names();
+		echo '<div class="perfwhole-variation-fields">';
+		foreach ( $roles as $role ) {
+			$loop_role = (int) $loop . '_' . $role;
+			self::render_role(
+				$role,
+				translate_user_role( $names[ $role ] ?? $role ),
+				$prices[ $role ] ?? '',
+				$breaks[ $role ] ?? array(),
+				array(
+					'id'          => 'perfwhole_variation_price_' . $loop_role,
+					'name'        => 'perfwhole_variation_price[' . (int) $loop . '][' . $role . ']',
+					'breaks'      => 'perfwhole_variation_breaks[' . (int) $loop . '][' . $role . ']',
+					'description' => '',
+					/* translators: %s: the product's price for the role */
+					'placeholder' => isset( $parent[ $role ] ) ? sprintf( __( 'Product price: %s', 'performant-wholesale-prices-for-woocommerce' ), wc_format_localized_price( $parent[ $role ] ) ) : __( 'Store price', 'performant-wholesale-prices-for-woocommerce' ),
+					'empty'       => __( "Uses the product's quantity breaks", 'performant-wholesale-prices-for-woocommerce' ),
+				)
+			);
+		}
+		echo '</div>';
+	}
+
+	/**
+	 * Save the posted fields onto the variation object WooCommerce is about to save.
+	 *
+	 * @param WC_Product $variation Variation being saved.
+	 * @param int        $loop      Index of the variation on the screen.
+	 */
+	public static function save_variation( WC_Product $variation, $loop ): void {
+		$roles = RoleList::listed();
+		if ( array() === $roles || ! self::may_save_variation( $variation ) ) {
+			return;
+		}
+		$loop = (int) $loop;
+		// phpcs:disable WordPress.Security.NonceVerification.Missing -- verified in may_save_variation().
+		$posted_prices = isset( $_POST['perfwhole_variation_price'][ $loop ] ) && is_array( $_POST['perfwhole_variation_price'][ $loop ] ) ? map_deep( wp_unslash( $_POST['perfwhole_variation_price'][ $loop ] ), 'sanitize_text_field' ) : array();
+		$posted_breaks = isset( $_POST['perfwhole_variation_breaks'][ $loop ] ) && is_array( $_POST['perfwhole_variation_breaks'][ $loop ] ) ? map_deep( wp_unslash( $_POST['perfwhole_variation_breaks'][ $loop ] ), 'sanitize_text_field' ) : array();
+		// phpcs:enable WordPress.Security.NonceVerification.Missing
+		$id     = $variation->get_id();
+		$prices = $id ? Store::prices( $id ) : array();
+		$breaks = $id ? Store::breaks( $id ) : array();
+		$names  = wp_roles()->get_names();
+		/* translators: %d: variation ID */
+		$prefix = sprintf( __( 'Variation #%d: ', 'performant-wholesale-prices-for-woocommerce' ), $id );
+		foreach ( $roles as $role ) {
+			$name = translate_user_role( $names[ $role ] ?? $role );
+			if ( isset( $posted_prices[ $role ] ) && is_scalar( $posted_prices[ $role ] ) ) {
+				self::apply_price( $prices, $role, $name, (string) $posted_prices[ $role ], $prefix );
+			}
+			if ( isset( $posted_breaks[ $role ] ) && is_array( $posted_breaks[ $role ] ) ) {
+				self::apply_breaks( $breaks, $role, $name, array_values( $posted_breaks[ $role ] ), $prefix );
+			}
+		}
+		self::set_meta( $variation, Store::META_PRICES, $prices );
+		self::set_meta( $variation, Store::META_BREAKS, $breaks );
+	}
+
+	/**
+	 * Whether this request may save variation fields: WooCommerce's save-variations nonce and edit rights on the parent.
+	 *
+	 * @param WC_Product $variation Variation being saved.
+	 */
+	private static function may_save_variation( WC_Product $variation ): bool {
+		$nonce = isset( $_POST['security'] ) ? sanitize_text_field( wp_unslash( $_POST['security'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing
+		if ( '' === $nonce || ! wp_verify_nonce( $nonce, 'save-variations' ) ) {
+			return false;
+		}
+		$parent = (int) wp_get_post_parent_id( $variation->get_id() );
+		// phpcs:ignore WordPress.WP.Capabilities.Unknown -- WooCommerce registers these for the product post type.
+		return $parent ? current_user_can( 'edit_product', $parent ) : current_user_can( 'edit_products' );
 	}
 
 	/**
@@ -227,66 +341,5 @@ final class ProductFields {
 			return;
 		}
 		$product->update_meta_data( $meta_key, $map );
-	}
-
-	/**
-	 * The message for a rejected amount.
-	 *
-	 * @param WP_Error $error Error from Store::parse_amount().
-	 * @param string   $name  Role display name.
-	 */
-	private static function amount_message( WP_Error $error, string $name ): string {
-		/* translators: 1: role name, 2: number of decimals */
-		return sprintf( __( '%1$s price was not saved: enter a number of 0 or more with up to %2$d decimals.', 'performant-wholesale-prices-for-woocommerce' ), $name, wc_get_price_decimals() );
-	}
-
-	/**
-	 * The reason a break table was rejected, naming the row.
-	 *
-	 * @param WP_Error $error Error from Store::parse_breaks().
-	 * @param int      $row   1-based row number.
-	 * @param array    $rows  Posted rows.
-	 * @phpstan-param list<mixed> $rows
-	 */
-	private static function break_message( WP_Error $error, int $row, array $rows ): string {
-		switch ( $error->get_error_code() ) {
-			case 'perfwhole_break_too_many':
-				/* translators: %d: most rows */
-				return sprintf( __( 'enter at most %d rows.', 'performant-wholesale-prices-for-woocommerce' ), Store::MAX_BREAKS );
-			case 'perfwhole_break_quantity':
-				/* translators: %d: row number */
-				return sprintf( __( 'row %d: the quantity must be a whole number of 1 or more.', 'performant-wholesale-prices-for-woocommerce' ), $row );
-			case 'perfwhole_break_duplicate':
-				$qty = self::row_quantity( $rows, $row );
-				/* translators: 1: row number, 2: quantity */
-				return sprintf( __( 'row %1$d: quantity %2$d is used twice.', 'performant-wholesale-prices-for-woocommerce' ), $row, $qty );
-			case 'perfwhole_break_rising':
-				/* translators: %d: row number */
-				return sprintf( __( 'row %d: the price is above the row before it.', 'performant-wholesale-prices-for-woocommerce' ), $row );
-			case 'perfwhole_break_price':
-				/* translators: %d: row number */
-				return sprintf( __( 'row %d: enter a price.', 'performant-wholesale-prices-for-woocommerce' ), $row );
-			default:
-				/* translators: 1: row number, 2: number of decimals */
-				return sprintf( __( 'row %1$d: enter a price of 0 or more with up to %2$d decimals.', 'performant-wholesale-prices-for-woocommerce' ), $row, wc_get_price_decimals() );
-		}
-	}
-
-	/**
-	 * The quantity of a row in the sorted table, for the duplicate message.
-	 *
-	 * @param array $rows   Posted rows.
-	 * @phpstan-param list<mixed> $rows
-	 * @param int   $number 1-based row number in sorted order.
-	 */
-	private static function row_quantity( array $rows, int $number ): int {
-		$rows = array_values(
-			array_filter(
-				$rows,
-				static fn( $r ) => is_array( $r ) && ( '' !== trim( (string) ( $r['qty'] ?? '' ) ) || '' !== trim( (string) ( $r['price'] ?? '' ) ) )
-			)
-		);
-		usort( $rows, static fn( $a, $b ) => (int) ( $a['qty'] ?? 0 ) <=> (int) ( $b['qty'] ?? 0 ) );
-		return (int) ( $rows[ $number - 1 ]['qty'] ?? 0 );
 	}
 }
