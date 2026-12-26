@@ -58,9 +58,10 @@ test.describe( 'Checkout block: the order holds the price charged', () => {
 		await shopper.goto( `/?add-to-cart=${ productId }&quantity=12` );
 		await shopper.goto( '/checkout/' );
 
+		await shopper.getByLabel( 'Email address' ).fill( `${ login }@example.com` );
 		await shopper.getByLabel( 'First name' ).first().fill( 'Dana' );
 		await shopper.getByLabel( 'Last name' ).first().fill( 'Dealer' );
-		await shopper.getByLabel( 'Address', { exact: false } ).first().fill( '1 Main Street' );
+		await shopper.getByLabel( 'Address', { exact: true } ).first().fill( '1 Main Street' );
 		await shopper.getByLabel( 'City' ).first().fill( 'Springfield' );
 		await shopper.getByLabel( 'ZIP Code' ).first().fill( '90210' );
 		const state = shopper.getByLabel( 'State' ).first();
