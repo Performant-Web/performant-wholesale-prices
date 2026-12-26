@@ -8,6 +8,7 @@
 namespace Performant\WholesalePrices\Admin;
 
 use Performant\WholesalePrices\Coupons\DealerSwitch;
+use Performant\WholesalePrices\Lifecycle;
 use Performant\WholesalePrices\Roles\RoleList;
 use Performant\WholesalePrices\Visibility\Gate;
 
@@ -21,13 +22,53 @@ final class Settings {
 	private const CAP   = 'manage_woocommerce';
 
 	/**
+	 * Selects the diagnostics text and copies it; with no JavaScript the text is still selectable by hand.
+	 */
+	private const COPY_JS = "document.addEventListener('click', function (event) {\n"
+		. "\tvar button = event.target.closest('[data-perfwhole-copy]');\n"
+		. "\tif (!button) { return; }\n"
+		. "\tvar field = document.getElementById(button.getAttribute('data-perfwhole-copy'));\n"
+		. "\tfield.select();\n"
+		. "\tif (navigator.clipboard) { navigator.clipboard.writeText(field.value); } else { document.execCommand('copy'); }\n"
+		. '});';
+
+	/**
 	 * Hook the screen. Call only in the admin.
 	 */
 	public static function register(): void {
 		add_action( 'admin_menu', array( self::class, 'add_menu' ) );
 		add_action( 'admin_init', array( self::class, 'register_setting' ) );
 		add_action( 'admin_post_' . self::ACTION, array( self::class, 'handle_add_dealer_role' ) );
+		add_action( 'admin_enqueue_scripts', array( self::class, 'enqueue_copy_script' ) );
 		add_filter( 'option_page_capability_perfwhole', array( self::class, 'capability' ) );
+	}
+
+	/**
+	 * Add the copy script to this screen only.
+	 *
+	 * @param string $hook Admin page hook suffix.
+	 */
+	public static function enqueue_copy_script( string $hook ): void {
+		if ( 'woocommerce_page_' . self::PAGE !== $hook ) {
+			return;
+		}
+		wp_register_script( 'perfwhole-copy', false, array(), PERFWHOLE_VERSION, array( 'in_footer' => true ) );
+		wp_enqueue_script( 'perfwhole-copy' );
+		wp_add_inline_script( 'perfwhole-copy', self::COPY_JS );
+	}
+
+	/**
+	 * The Copy diagnostics section: a read-only text box holding the same text as Site Health → Info.
+	 */
+	private static function render_diagnostics(): void {
+		$id = 'perfwhole-diagnostics';
+		?>
+		<h2><?php esc_html_e( 'Copy diagnostics', 'performant-wholesale-prices-for-woocommerce' ); ?></h2>
+		<p class="description"><?php esc_html_e( 'For a support request: versions, settings and counts. It holds no product names, customers, prices or texts you wrote.', 'performant-wholesale-prices-for-woocommerce' ); ?></p>
+		<p><label for="<?php echo esc_attr( $id ); ?>"><?php esc_html_e( 'Diagnostics', 'performant-wholesale-prices-for-woocommerce' ); ?></label></p>
+		<p><textarea id="<?php echo esc_attr( $id ); ?>" class="large-text code" rows="16" readonly="readonly"><?php echo esc_textarea( Lifecycle::text() ); ?></textarea></p>
+		<p><button type="button" class="button" data-perfwhole-copy="<?php echo esc_attr( $id ); ?>"><?php esc_html_e( 'Copy', 'performant-wholesale-prices-for-woocommerce' ); ?></button></p>
+		<?php
 	}
 
 	/**
@@ -179,6 +220,7 @@ final class Settings {
 					<?php submit_button( __( 'Add a Dealer role', 'performant-wholesale-prices-for-woocommerce' ), 'secondary', 'submit', false ); ?>
 				</form>
 			<?php endif; ?>
+			<?php self::render_diagnostics(); ?>
 		</div>
 		<?php
 	}
