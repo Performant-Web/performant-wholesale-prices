@@ -1,0 +1,184 @@
+<?php
+/**
+ * Admin\ProductFields on a variation (SPEC §8 F3, F4).
+ *
+ * @package Performant\WholesalePrices
+ */
+
+namespace Performant\WholesalePrices\Tests;
+
+use Performant\WholesalePrices\Admin\ProductFields;
+use Performant\WholesalePrices\Prices\Store;
+use WC_Admin_Meta_Boxes;
+use WC_Product_Variable;
+use WC_Product_Variation;
+use WP_UnitTestCase;
+
+/**
+ * Covers the stored values, the messages, the placeholder and who may save.
+ */
+class VariationFieldsTest extends WP_UnitTestCase {
+
+	/**
+	 * Parent variable product ID.
+	 *
+	 * @var int
+	 */
+	private int $parent_id = 0;
+
+	public function set_up() {
+		parent::set_up();
+		update_option( 'woocommerce_price_num_decimals', 2 );
+		update_option( 'woocommerce_price_decimal_sep', '.' );
+		update_option( 'woocommerce_price_thousand_sep', ',' );
+		add_role( 'wholesale', 'Wholesale' );
+		foreach ( array( 'edit_products', 'edit_published_products', 'edit_others_products', 'publish_products' ) as $cap ) {
+			get_role( 'administrator' )->add_cap( $cap );
+		}
+		update_option( 'perfwhole_roles', array( 'wholesale' ) );
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$parent = new WC_Product_Variable();
+		$parent->save();
+		$this->parent_id = $parent->get_id();
+		$this->clear_errors();
+	}
+
+	public function tear_down() {
+		remove_role( 'wholesale' );
+		foreach ( array( 'edit_products', 'edit_published_products', 'edit_others_products', 'publish_products' ) as $cap ) {
+			get_role( 'administrator' )->remove_cap( $cap );
+		}
+		delete_option( 'perfwhole_roles' );
+		$_POST = array();
+		$this->clear_errors();
+		parent::tear_down();
+	}
+
+	private function clear_errors(): void {
+		delete_option( 'woocommerce_meta_box_errors' );
+		$prop = new \ReflectionProperty( WC_Admin_Meta_Boxes::class, 'meta_box_errors' );
+		$prop->setAccessible( true );
+		$prop->setValue( null, array() );
+	}
+
+	private function errors(): string {
+		$prop = new \ReflectionProperty( WC_Admin_Meta_Boxes::class, 'meta_box_errors' );
+		$prop->setAccessible( true );
+		return implode( ' | ', (array) $prop->getValue() );
+	}
+
+	private function variation(): WC_Product_Variation {
+		$variation = new WC_Product_Variation();
+		$variation->set_parent_id( $this->parent_id );
+		$variation->set_regular_price( '100' );
+		$variation->save();
+		return $variation;
+	}
+
+	private function post( array $price = array(), array $breaks = array(), bool $nonce = true ): void {
+		$_POST = array(
+			'security'                   => $nonce ? wp_create_nonce( 'save-variations' ) : 'bad',
+			'perfwhole_variation_price'  => array( 0 => $price ),
+			'perfwhole_variation_breaks' => array( 0 => $breaks ),
+		);
+	}
+
+	private function save( WC_Product_Variation $variation ): void {
+		ProductFields::save_variation( $variation, 0 );
+		$variation->save();
+	}
+
+	public function test_a_blank_variation_stores_nothing_and_prices_are_untouched() {
+		$a = $this->variation();
+		$b = $this->variation();
+		$this->post( array( 'wholesale' => '80' ) );
+		$this->save( $a );
+		$this->post( array( 'wholesale' => '' ) );
+		$this->save( $b );
+
+		$this->assertSame( array( 'wholesale' => '80' ), Store::prices( $a->get_id() ) );
+		$this->assertSame( '', get_post_meta( $b->get_id(), Store::META_PRICES, true ) );
+		foreach ( array( $a, $b ) as $v ) {
+			$this->assertSame( '100', get_post_meta( $v->get_id(), '_regular_price', true ) );
+			$this->assertSame( '100', get_post_meta( $v->get_id(), '_price', true ) );
+		}
+	}
+
+	public function test_breaks_are_stored_sorted_and_bad_input_is_rejected_with_the_prefix() {
+		$v = $this->variation();
+		$this->post(
+			array(),
+			array(
+				'wholesale' => array(
+					array(
+						'qty'   => '48',
+						'price' => '65',
+					),
+					array(
+						'qty'   => '12',
+						'price' => '72',
+					),
+				),
+			)
+		);
+		$this->save( $v );
+		$stored = Store::breaks( $v->get_id() );
+		$this->assertSame( 12, $stored['wholesale'][0]['qty'] );
+		$this->assertSame( 48, $stored['wholesale'][1]['qty'] );
+
+		$this->clear_errors();
+		$this->post( array( 'wholesale' => 'abc' ) );
+		$this->save( wc_get_product( $v->get_id() ) );
+		$this->assertStringContainsString( 'Variation #' . $v->get_id() . ': Wholesale price was not saved', $this->errors() );
+		$this->clear_errors();
+		$this->post(
+			array(),
+			array(
+				'wholesale' => array(
+					array(
+						'qty'   => '0',
+						'price' => '5',
+					),
+				),
+			)
+		);
+		$this->save( wc_get_product( $v->get_id() ) );
+		$this->assertStringContainsString( 'Variation #' . $v->get_id() . ': Quantity breaks for Wholesale were not saved', $this->errors() );
+		$this->assertSame( $stored, Store::breaks( $v->get_id() ) );
+	}
+
+	public function test_placeholder_shows_the_product_price_or_store_price() {
+		include_once WC_ABSPATH . 'includes/admin/wc-meta-box-functions.php';
+		$v    = $this->variation();
+		$post = get_post( $v->get_id() );
+		ob_start();
+		ProductFields::render_variation( 0, array(), $post );
+		$this->assertStringContainsString( 'placeholder="Store price"', ob_get_clean() );
+
+		Store::save_prices( $this->parent_id, array( 'wholesale' => '80' ) );
+		ob_start();
+		ProductFields::render_variation( 0, array(), $post );
+		$html = ob_get_clean();
+		$this->assertStringContainsString( 'placeholder="Product price: 80"', $html );
+		$this->assertStringContainsString( 'Uses the product&#039;s quantity breaks', $html );
+	}
+
+	public function test_a_customer_stores_nothing_and_unlisted_roles_survive() {
+		$v = $this->variation();
+		Store::save_prices( $v->get_id(), array( 'dealer' => '60' ) );
+		$this->post( array( 'wholesale' => '80' ) );
+		$this->save( wc_get_product( $v->get_id() ) );
+		$this->assertSame(
+			array(
+				'dealer'    => '60',
+				'wholesale' => '80',
+			),
+			Store::prices( $v->get_id() )
+		);
+
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'customer' ) ) );
+		$this->post( array( 'wholesale' => '1' ) );
+		$this->save( wc_get_product( $v->get_id() ) );
+		$this->assertSame( '80', Store::prices( $v->get_id() )['wholesale'] );
+	}
+}
