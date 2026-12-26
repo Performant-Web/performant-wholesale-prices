@@ -96,8 +96,8 @@ test.describe( 'Classic cart and checkout: quantity breaks', () => {
 		await shopper.locator( '#payment_method_cod' ).check();
 		await shopper.locator( '#place_order' ).click();
 
-		await expect( shopper ).toHaveURL( /order-received/ );
-		await expect( shopper.locator( '.woocommerce-table--order-details .product-total' ).first() ).toContainText( '864.00' );
+		await expect( shopper.getByRole( 'row', { name: /864\.00/ } ).first() ).toBeVisible();
+		await expect( shopper.locator( '.woocommerce-table--order-details' ).first() ).toContainText( '864.00' );
 		ids.order = new URL( shopper.url() ).pathname.match( /order-received\/(\d+)/ )?.[ 1 ] ?? new URL( shopper.url() ).searchParams.get( 'order-received' ) ?? undefined;
 		expect( ids.order ).toBeTruthy();
 

@@ -29,6 +29,8 @@ final class CartPricing {
 	 */
 	public static function register(): void {
 		add_action( 'woocommerce_before_calculate_totals', array( self::class, 'price_cart' ), 20 );
+		// WooCommerce skips the totals when the session already has them (the mini-cart fragments request), so price the lines here too.
+		add_action( 'woocommerce_cart_loaded_from_session', array( self::class, 'price_cart' ), 20 );
 		add_filter( 'woocommerce_cart_hash', array( self::class, 'cart_hash' ) );
 	}
 
