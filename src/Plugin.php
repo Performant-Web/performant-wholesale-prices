@@ -51,6 +51,8 @@ final class Plugin {
 
 		Prices\Cache::register();
 
+		Prices\CartPricing::register();
+
 		if ( is_admin() ) {
 			Admin\Settings::register();
 			Admin\ProductFields::register();

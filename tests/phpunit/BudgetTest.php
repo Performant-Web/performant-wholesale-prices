@@ -7,6 +7,7 @@
 
 namespace Performant\WholesalePrices\Tests;
 
+use Performant\WholesalePrices\Prices\CartPricing;
 use Performant\WholesalePrices\Prices\Display;
 use Performant\WholesalePrices\Prices\Store;
 use Performant\WholesalePrices\Roles\RoleList;
@@ -130,5 +131,37 @@ class BudgetTest extends WP_UnitTestCase {
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'wholesale' ) ) );
 		$dealer = $this->variable_queries( $parent->get_id() );
 		$this->assertLessThanOrEqual( $visitor + 2, $dealer );
+	}
+
+	/**
+	 * Queries to calculate the totals of a cart of every product, cold object cache.
+	 */
+	private function cart_queries(): int {
+		global $wpdb;
+		WC()->initialize_session();
+		WC()->initialize_cart();
+		WC()->cart->empty_cart();
+		$ids = get_posts(
+			array(
+				'post_type'   => 'product',
+				'numberposts' => 20,
+				'fields'      => 'ids',
+			)
+		);
+		foreach ( $ids as $id ) {
+			WC()->cart->add_to_cart( $id, 12 );
+		}
+		wp_cache_flush();
+		$before = $wpdb->num_queries;
+		WC()->cart->calculate_totals();
+		return $wpdb->num_queries - $before;
+	}
+
+	public function test_cart_of_twenty_lines_adds_at_most_three_queries() {
+		CartPricing::register();
+		$visitor = $this->cart_queries();
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'wholesale' ) ) );
+		$dealer = $this->cart_queries();
+		$this->assertLessThanOrEqual( $visitor + 3, $dealer );
 	}
 }
