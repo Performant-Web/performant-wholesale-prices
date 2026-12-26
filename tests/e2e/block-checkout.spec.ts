@@ -72,8 +72,12 @@ test.describe( 'Checkout block: the order holds the price charged', () => {
 		await shopper.getByLabel( 'Cash on delivery' ).check();
 		await shopper.getByRole( 'button', { name: 'Place Order' } ).click();
 
-		// Placing an order takes longer than the default expectation timeout; name any field error the block shows.
-		await expect( shopper, await shopper.locator( '.wc-block-components-validation-error, .wc-block-components-notice-banner' ).allInnerTexts().then( ( t ) => t.join( ' | ' ) ) ).toHaveURL( /order-received/, { timeout: 45000 } );
+		// Placing an order takes a while; if it does not go through, name what the block complains about.
+		await shopper.waitForURL( /order-received/, { timeout: 30000 } ).catch( async () => {
+			const notes = await shopper.locator( '.wc-block-components-validation-error, .wc-block-components-notice-banner, .is-error' ).allInnerTexts();
+			const invalid = await shopper.locator( '[aria-invalid="true"]' ).evaluateAll( ( els ) => els.map( ( e ) => e.getAttribute( 'id' ) ) );
+			throw new Error( `Order not placed. Notices: ${ notes.join( ' | ' ) }. Invalid fields: ${ invalid.join( ', ' ) }` );
+		} );
 		await expect( shopper.locator( '.woocommerce-order-details, .wc-block-order-confirmation-totals, .wp-block-woocommerce-order-confirmation-totals' ).first() ).toContainText( '864' );
 
 		const subtotal = () =>
