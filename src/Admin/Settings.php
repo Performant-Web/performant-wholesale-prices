@@ -19,6 +19,7 @@ final class Settings {
 
 	public const PAGE   = 'perfwhole-settings';
 	public const ACTION = 'perfwhole_add_dealer_role';
+	public const KEEP   = 'perfwhole_keep_data';
 	private const CAP   = 'manage_woocommerce';
 
 	/**
@@ -107,6 +108,32 @@ final class Settings {
 				'sanitize_callback' => array( RoleList::class, 'sanitize' ),
 			)
 		);
+		// Read only by uninstall.php (SPEC §14).
+		register_setting(
+			'perfwhole',
+			self::KEEP,
+			array(
+				'type'              => 'string',
+				'default'           => 'no',
+				'sanitize_callback' => array( DealerSwitch::class, 'sanitize' ),
+			)
+		);
+	}
+
+	/**
+	 * Print the Keep data on uninstall box.
+	 */
+	private static function render_keep_data(): void {
+		?>
+		<table class="form-table" role="presentation"><tr>
+			<th scope="row"><?php esc_html_e( 'Uninstall', 'performant-wholesale-prices-for-woocommerce' ); ?></th>
+			<td><fieldset>
+				<input type="hidden" name="<?php echo esc_attr( self::KEEP ); ?>" value="no">
+				<label><input type="checkbox" name="<?php echo esc_attr( self::KEEP ); ?>" value="yes" <?php checked( 'yes', get_option( self::KEEP, 'no' ) ); ?>> <?php esc_html_e( 'Keep data on uninstall', 'performant-wholesale-prices-for-woocommerce' ); ?></label>
+				<p class="description"><?php esc_html_e( 'Keep roles, prices, breaks and settings when the plugin is deleted.', 'performant-wholesale-prices-for-woocommerce' ); ?></p>
+			</fieldset></td>
+		</tr></table>
+		<?php
 	}
 
 	/**
@@ -211,6 +238,7 @@ final class Settings {
 					</fieldset></td>
 				</tr></table>
 				<?php self::render_visibility(); ?>
+				<?php self::render_keep_data(); ?>
 				<?php submit_button( __( 'Save Changes', 'performant-wholesale-prices-for-woocommerce' ) ); ?>
 			</form>
 			<?php if ( ! wp_roles()->is_role( RoleList::DEALER_ROLE ) ) : ?>
