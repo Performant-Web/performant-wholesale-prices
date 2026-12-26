@@ -1,0 +1,122 @@
+<?php
+/**
+ * Shows a dealer their price in the shop and on the product page (SPEC F5, F14).
+ *
+ * @package Performant\WholesalePrices
+ */
+
+namespace Performant\WholesalePrices\Prices;
+
+use Performant\WholesalePrices\Roles\RoleList;
+use SplObjectStorage;
+use WC_Product;
+
+/**
+ * Filters WooCommerce's price getters, so WooCommerce builds the price HTML itself, with its own tax display.
+ * View context only; it never writes anything (SPEC §6, §7).
+ */
+final class Display {
+
+	/**
+	 * WooCommerce admin AJAX actions that build or price order lines (checked against WooCommerce 11.4.1).
+	 */
+	private const ORDER_ACTIONS = array( 'woocommerce_add_order_item', 'woocommerce_calc_line_taxes', 'woocommerce_save_order_items' );
+
+	/**
+	 * Products the cart pricing has priced; these filters leave them alone.
+	 *
+	 * @var SplObjectStorage<WC_Product, null>|null
+	 */
+	private static $skipped = null;
+
+	/**
+	 * Hook the getters. Safe to call more than once.
+	 */
+	public static function register(): void {
+		foreach ( array( 'woocommerce_product_get_price', 'woocommerce_product_variation_get_price', 'woocommerce_product_get_sale_price', 'woocommerce_product_variation_get_sale_price' ) as $hook ) {
+			add_filter( $hook, array( self::class, 'filter_price' ), 10, 2 );
+		}
+		add_filter( 'woocommerce_product_is_on_sale', array( self::class, 'filter_on_sale' ), 10, 2 );
+	}
+
+	/**
+	 * Leave this product object to the cart pricing.
+	 *
+	 * @param WC_Product $product Product.
+	 */
+	public static function skip( WC_Product $product ): void {
+		if ( null === self::$skipped ) {
+			self::$skipped = new SplObjectStorage();
+		}
+		self::$skipped->attach( $product );
+	}
+
+	/**
+	 * Price and sale price getters: the dealer's price when a role or break price won.
+	 *
+	 * @param mixed $value   The store's value.
+	 * @param mixed $product Product.
+	 * @return mixed
+	 */
+	public static function filter_price( $value, $product ) {
+		$result = self::winner( $product );
+		return null === $result ? $value : $result->price;
+	}
+
+	/**
+	 * A dealer's price is not a sale, so no strike-through regular price.
+	 *
+	 * @param mixed $on_sale Whether on sale.
+	 * @param mixed $product Product.
+	 * @return mixed
+	 */
+	public static function filter_on_sale( $on_sale, $product ) {
+		return null === self::winner( $product ) ? $on_sale : false;
+	}
+
+	/**
+	 * The result when a role or break price applies to this viewer and product; otherwise null.
+	 *
+	 * @param mixed $product Product.
+	 */
+	private static function winner( $product ): ?Result {
+		if ( ! $product instanceof WC_Product || self::excluded() ) {
+			return null;
+		}
+		if ( null !== self::$skipped && self::$skipped->contains( $product ) ) {
+			return null;
+		}
+		if ( 0 === get_current_user_id() ) {
+			return null;
+		}
+		$roles = RoleList::user_roles();
+		if ( array() === $roles ) {
+			return null;
+		}
+		$result = Resolver::resolve( $product, $roles, 1 );
+		return 'store' === $result->source ? null : $result;
+	}
+
+	/**
+	 * Requests where an owner prices orders: the admin, the order AJAX actions and the orders REST routes (F14).
+	 */
+	private static function excluded(): bool {
+		if ( is_admin() && ! wp_doing_ajax() ) {
+			return true;
+		}
+		if ( wp_doing_ajax() ) {
+			// phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.NonceVerification.Missing -- Only compares the action name.
+			$action = isset( $_REQUEST['action'] ) ? sanitize_key( wp_unslash( $_REQUEST['action'] ) ) : '';
+			if ( in_array( $action, self::ORDER_ACTIONS, true ) ) {
+				return true;
+			}
+		}
+		if ( defined( 'REST_REQUEST' ) && REST_REQUEST ) {
+			$uri = isset( $_SERVER['REQUEST_URI'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REQUEST_URI'] ) ) : '';
+			// phpcs:ignore WordPress.Security.NonceVerification.Recommended
+			$route = isset( $_GET['rest_route'] ) ? sanitize_text_field( wp_unslash( $_GET['rest_route'] ) ) : '';
+			return str_contains( $uri, '/wc/v3/orders' ) || str_contains( $route, '/wc/v3/orders' );
+		}
+		return false;
+	}
+}
