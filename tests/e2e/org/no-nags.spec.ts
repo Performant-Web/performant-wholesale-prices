@@ -15,7 +15,13 @@ async function oursOnScreen( page: Page ): Promise< string[] > {
 	return page.evaluate( ( mentions ) => {
 		const found: string[] = [];
 		const describe = ( el: Element ) => `<${ el.tagName.toLowerCase() } id="${ el.id }" class="${ el.getAttribute( 'class' ) ?? '' }">`;
+		// WordPress prints a user's role as a class on the Users screen (the role's view link and the user's
+		// checkbox), so a Dealer role that exists (SPEC §14 keeps it) is on that screen without being a nag of ours.
+		const isRoleClass = ( el: Element ) => el.getAttribute( 'class' ) === 'perfwhole_dealer' && ! el.id.includes( 'perfwhole' );
 		for ( const el of Array.from( document.querySelectorAll( '[data-perfwhole-notice], [id*="perfwhole"], [class*="perfwhole"]' ) ) ) {
+			if ( isRoleClass( el ) ) {
+				continue;
+			}
 			found.push( `element of ours: ${ describe( el ) }` );
 		}
 		// WordPress's own update notice in our Plugins row isn't ours.

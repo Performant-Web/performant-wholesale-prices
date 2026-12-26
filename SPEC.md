@@ -323,6 +323,7 @@ For developers: function `perfwhole_get_price( $product, $user_id = null, $quant
 | Cart and checkout, cart of 20 lines | ≤ +3 queries total (not per line), ≤ +20 ms | a test on that request; time judged nightly |
 | Product save | ≤ +2 queries | a test on the save |
 | Price check screen | ≤ 15 queries, one product | a test |
+| Any other admin screen, logged in | ≤ +1 query: the one `get_option` on `admin_init` that keeps the visibility setting autoloaded, and only while that setting was never saved (§9 L8, issue #44) | the org pain suite's frontend-zero spec |
 | Background work | none | |
 
 ## 11. Compatibility
