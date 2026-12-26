@@ -65,9 +65,10 @@ class BudgetTest extends WP_UnitTestCase {
 	 * Take our hooks off.
 	 */
 	private function unhook(): void {
-		foreach ( array( 'woocommerce_product_get_price', 'woocommerce_product_variation_get_price', 'woocommerce_product_get_sale_price', 'woocommerce_product_variation_get_sale_price', 'woocommerce_product_is_on_sale' ) as $hook ) {
-			remove_all_filters( $hook, 10 );
+		foreach ( array( 'woocommerce_product_get_price', 'woocommerce_product_variation_get_price', 'woocommerce_product_get_sale_price', 'woocommerce_product_variation_get_sale_price' ) as $hook ) {
+			remove_filter( $hook, array( Display::class, 'filter_price' ), 10 );
 		}
+		remove_filter( 'woocommerce_product_is_on_sale', array( Display::class, 'filter_on_sale' ), 10 );
 	}
 
 	public function test_visitor_adds_no_queries() {
