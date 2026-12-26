@@ -8,7 +8,11 @@ const PLUGIN = 'performant-wholesale-prices-for-woocommerce/performant-wholesale
 
 type Entry = { key: string; label: string };
 
-const OURS: Entry[] = [];
+// The two submenus of WooCommerce (SPEC §9): the settings screen (#19) and the price check (#74).
+const OURS: Entry[] = [
+	{ key: 'admin.php?page=wc-admin → admin.php?page=perfwhole-settings', label: 'Wholesale Prices' },
+	{ key: 'admin.php?page=wc-admin → admin.php?page=perfwhole-price-check', label: 'Wholesale price check' },
+];
 
 async function menuSnapshot( page: Page ): Promise< Entry[] > {
 	await page.goto( '/wp-admin/index.php' );

@@ -8,7 +8,7 @@ import { perfHarness, perfSamples, testsCli } from '../utils/debug-log';
 // median query counts may differ by none at all; that is the gate. The time added (fastest
 // quarters' means, see addedMs) is measured and attached as frontend-zero-times.txt on every run
 // but not asserted: wall-clock time is not a PR gate, it is read as a nightly trend and before a
-// release (factory DECISIONS row 109). Admin screens other than ours, logged in, add no query either.
+// release (factory DECISIONS row 109). Admin screens other than ours, logged in, add at most one query (SPEC §10).
 const PLUGIN = 'performant-wholesale-prices-for-woocommerce/performant-wholesale-prices-for-woocommerce';
 const RUNS = 50;
 const ADMIN_RUNS = 10;
@@ -170,7 +170,9 @@ test.describe( 'Org pain suite: nothing added to the front end', () => {
 		const { off, on } = await compare( requestUtils, admin, ADMIN_SCREENS, ADMIN_RUNS );
 		await admin.dispose();
 		for ( const path of ADMIN_SCREENS ) {
-			expect( on[ path ].queries - off[ path ].queries, `added queries on ${ path } (SPEC §10)` ).toBe( 0 );
+			// At most the one get_option on admin_init that keeps the visibility setting autoloaded: it costs
+			// a query only while the setting was never saved (#44, SPEC §10). Nothing else may be added.
+			expect( on[ path ].queries - off[ path ].queries, `added queries on ${ path } (SPEC §10)` ).toBeLessThanOrEqual( 1 );
 		}
 	} );
 } );
