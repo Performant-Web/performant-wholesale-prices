@@ -139,6 +139,73 @@ class VisibilityApiTest extends WP_UnitTestCase {
 		$this->assertSame( esc_html( Gate::message() ), $data['price_html'] );
 	}
 
+	public function test_store_api_slug_and_unversioned_routes_carry_no_price() {
+		foreach ( array( 'logged_in', 'roles' ) as $mode ) {
+			$this->hide( $mode );
+			$id   = $this->product->get_id();
+			$slug = get_post_field( 'post_name', $id );
+			foreach ( array( "/wc/store/v1/products/$slug", "/wc/store/products/$id" ) as $route ) {
+				$response = $this->get( $route );
+				$this->assertSame( 200, $response->get_status(), $route );
+				$this->assert_no_amounts( $this->body( $response ) );
+				$this->assertSame( '', $this->data( $response )['prices']['price'], $route );
+			}
+			$list = $this->data( $this->get( '/wc/store/v1/products' ) );
+			$this->assertNotEmpty( $list );
+			foreach ( $list as $item ) {
+				$this->assertSame( '', $item['prices']['price'] );
+			}
+		}
+	}
+
+	public function test_unchosen_customer_add_is_refused_with_denied_text() {
+		update_option( Gate::ROLES_OPTION, array( 'wholesale' ) );
+		$this->hide( 'roles' );
+		$this->login( 'customer' );
+		$request = new WP_REST_Request( 'POST', '/wc/store/v1/cart/add-item' );
+		$request->set_header( 'Nonce', wp_create_nonce( 'wc_store_api' ) );
+		$request->set_body_params(
+			array(
+				'id'       => $this->product->get_id(),
+				'quantity' => 1,
+			)
+		);
+		$response = rest_do_request( $request );
+		$this->assertSame( 403, $response->get_status() );
+		$data = $response->get_data();
+		$this->assertSame( 'perfwhole_log_in_to_buy', $data['code'] );
+		$this->assertSame( Gate::message(), $data['message'] );
+		$this->assertSame( array(), $this->data( $this->get( '/wc/store/v1/cart' ) )['items'] );
+	}
+
+	public function test_variation_read_hides_price_from_unchosen_user_only() {
+		update_option( Gate::ROLES_OPTION, array( 'wholesale' ) );
+		$this->hide( 'roles' );
+		$variable = new \WC_Product_Variable();
+		$variable->set_name( 'Shirt' );
+		$variable->set_status( 'publish' );
+		$variable->save();
+		$variation = new \WC_Product_Variation();
+		$variation->set_parent_id( $variable->get_id() );
+		$variation->set_regular_price( '100' );
+		$variation->set_sale_price( '85' );
+		$variation->save();
+		$route = '/wc/v3/products/' . $variable->get_id() . '/variations/' . $variation->get_id();
+
+		$user = new \WP_User( self::factory()->user->create( array( 'role' => 'customer' ) ) );
+		$user->add_cap( 'read_private_products' );
+		wp_set_current_user( $user->ID );
+		$response = $this->get( $route );
+		$this->assertSame( 200, $response->get_status(), $this->body( $response ) );
+		$data = $this->data( $response );
+		foreach ( array( 'price', 'regular_price', 'sale_price' ) as $key ) {
+			$this->assertSame( '', $data[ $key ], $key );
+		}
+
+		$this->login( 'administrator' );
+		$this->assertSame( '85', (string) $this->data( $this->get( $route ) )['price'] );
+	}
+
 	public function test_visitor_collection_data_has_no_price_range() {
 		$this->hide();
 		$response = $this->get( '/wc/store/v1/products/collection-data', array( 'calculate_price_range' => true ) );
@@ -157,7 +224,6 @@ class VisibilityApiTest extends WP_UnitTestCase {
 
 	public function test_visitor_rest_read_has_no_price() {
 		$this->hide();
-		$product  = wc_get_product( $this->product->get_id() );
 		$response = rest_ensure_response(
 			array(
 				'price'         => '85',
@@ -168,7 +234,6 @@ class VisibilityApiTest extends WP_UnitTestCase {
 		);
 		$data     = Api::rest_product( $response )->get_data();
 		$this->assertSame( array( '', '', '', '' ), array_values( $data ) );
-		$this->assertNotNull( $product );
 	}
 
 	public function test_visitor_store_api_add_is_refused() {
