@@ -78,6 +78,14 @@ class DisplayTest extends WP_UnitTestCase {
 		$this->assertStringNotContainsString( '<del', $html );
 	}
 
+	public function test_dealer_view_regular_price_is_their_own_price() {
+		$id = $this->product()->get_id();
+		$this->login( 'wholesale' );
+		$view = wc_get_product( $id );
+		$this->assertEquals( 80, $view->get_regular_price() );
+		$this->assertEquals( 100, $view->get_regular_price( 'edit' ) );
+	}
+
 	public function test_edit_context_is_untouched() {
 		$id = $this->product()->get_id();
 		$this->login( 'wholesale' );

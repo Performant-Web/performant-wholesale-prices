@@ -139,6 +139,20 @@ class VariableDisplayTest extends WP_UnitTestCase {
 		}
 	}
 
+	/**
+	 * SPEC §7 "Was" rule: a dealer's variation shows their own price as the regular price, so no strike-through.
+	 */
+	public function test_dealer_variation_regular_price_is_their_own_price() {
+		$this->login( 'wholesale' );
+		$data = json_decode( $this->variation_json(), true );
+		$this->assertEquals( 80, $data[0]['display_regular_price'] );
+		$this->assertEquals( 90, $data[1]['display_regular_price'] );
+
+		wp_set_current_user( 0 );
+		$data = json_decode( $this->variation_json(), true );
+		$this->assertEquals( 100, $data[0]['display_regular_price'] );
+	}
+
 	public function test_no_cross_role_reuse_of_the_variation_prices_cache() {
 		$this->login( 'wholesale' );
 		wp_cache_flush();
