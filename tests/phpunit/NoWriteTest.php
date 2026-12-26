@@ -11,6 +11,8 @@ use Performant\WholesalePrices\Prices\Display;
 use Performant\WholesalePrices\Prices\Store;
 use Performant\WholesalePrices\Roles\RoleList;
 use WC_Product_Simple;
+use WC_Product_Variable;
+use WC_Product_Variation;
 use WP_UnitTestCase;
 
 /**
@@ -76,6 +78,31 @@ class NoWriteTest extends WP_UnitTestCase {
 		ob_start();
 		woocommerce_content();
 		ob_end_clean();
+
+		$this->assertSame( $before, $this->snapshot( $ids ) );
+	}
+
+	public function test_rendering_a_variable_product_as_a_dealer_changes_no_price_data() {
+		$parent = new WC_Product_Variable();
+		$parent->set_status( 'publish' );
+		$parent->save();
+		$ids = array( $parent->get_id() );
+		foreach ( array( '100', '90' ) as $regular ) {
+			$variation = new WC_Product_Variation();
+			$variation->set_parent_id( $parent->get_id() );
+			$variation->set_regular_price( $regular );
+			$variation->set_status( 'publish' );
+			$variation->save();
+			Store::save_prices( $variation->get_id(), array( 'wholesale' => '80' ) );
+			$ids[] = $variation->get_id();
+		}
+		WC_Product_Variable::sync( $parent->get_id() );
+		$before = $this->snapshot( $ids );
+
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'wholesale' ) ) );
+		$view = wc_get_product( $parent->get_id() );
+		$view->get_price_html();
+		$view->get_available_variations();
 
 		$this->assertSame( $before, $this->snapshot( $ids ) );
 	}

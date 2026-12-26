@@ -37,6 +37,38 @@ final class Display {
 			add_filter( $hook, array( self::class, 'filter_price' ), 10, 2 );
 		}
 		add_filter( 'woocommerce_product_is_on_sale', array( self::class, 'filter_on_sale' ), 10, 2 );
+		foreach ( array( 'price', 'sale_price', 'regular_price' ) as $field ) {
+			add_filter( 'woocommerce_variation_prices_' . $field, array( self::class, 'filter_variation_price' ), 10, 2 );
+		}
+		add_filter( 'woocommerce_get_variation_prices_hash', array( self::class, 'filter_prices_hash' ) );
+	}
+
+	/**
+	 * Inside WooCommerce's variation-prices cache: the dealer's price, as price, sale and regular alike (no sale range).
+	 *
+	 * @param mixed $value     The store's value.
+	 * @param mixed $variation Variation.
+	 * @return mixed
+	 */
+	public static function filter_variation_price( $value, $variation ) {
+		$result = self::winner( $variation );
+		return null === $result ? $value : $result->price;
+	}
+
+	/**
+	 * Key WooCommerce's variation-prices cache by role set, so a visitor never reuses a dealer's range (L12).
+	 *
+	 * @param mixed $hash Hash parts.
+	 * @return mixed
+	 */
+	public static function filter_prices_hash( $hash ) {
+		$roles = self::viewer_roles();
+		if ( array() === $roles || ! is_array( $hash ) ) {
+			return $hash;
+		}
+		sort( $roles );
+		$hash['perfwhole_roles'] = $roles;
+		return $hash;
 	}
 
 	/**
@@ -86,15 +118,24 @@ final class Display {
 		if ( null !== self::$skipped && self::$skipped->contains( $product ) ) {
 			return null;
 		}
-		if ( 0 === get_current_user_id() ) {
-			return null;
-		}
-		$roles = RoleList::user_roles();
+		$roles = self::viewer_roles();
 		if ( array() === $roles ) {
 			return null;
 		}
 		$result = Resolver::resolve( $product, $roles, 1 );
 		return 'store' === $result->source ? null : $result;
+	}
+
+	/**
+	 * The dealer roles of the viewer; empty for a visitor and on requests where an owner prices orders.
+	 *
+	 * @return string[]
+	 */
+	private static function viewer_roles(): array {
+		if ( 0 === get_current_user_id() || self::excluded() ) {
+			return array();
+		}
+		return RoleList::user_roles();
 	}
 
 	/**

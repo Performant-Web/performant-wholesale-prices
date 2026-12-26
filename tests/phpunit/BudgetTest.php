@@ -10,7 +10,10 @@ namespace Performant\WholesalePrices\Tests;
 use Performant\WholesalePrices\Prices\Display;
 use Performant\WholesalePrices\Prices\Store;
 use Performant\WholesalePrices\Roles\RoleList;
+use WC_Product_Attribute;
 use WC_Product_Simple;
+use WC_Product_Variable;
+use WC_Product_Variation;
 use WP_UnitTestCase;
 
 /**
@@ -80,5 +83,52 @@ class BudgetTest extends WP_UnitTestCase {
 		Display::register();
 		$with = $this->shop_queries();
 		$this->assertLessThanOrEqual( $without + 2, $with );
+	}
+
+	/**
+	 * Queries to build the price range and variation data of a 30-variation product with a cold cache.
+	 *
+	 * @param int $parent_id Parent id.
+	 */
+	private function variable_queries( int $parent_id ): int {
+		global $wpdb;
+		wp_cache_flush();
+		$before  = $wpdb->num_queries;
+		$product = wc_get_product( $parent_id );
+		$product->get_price_html();
+		$product->get_available_variations();
+		return $wpdb->num_queries - $before;
+	}
+
+	public function test_dealer_variable_product_adds_at_most_two_queries() {
+		$options = array();
+		for ( $i = 0; $i < 30; $i++ ) {
+			$options[] = 'v' . $i;
+		}
+		$attribute = new WC_Product_Attribute();
+		$attribute->set_name( 'Size' );
+		$attribute->set_options( $options );
+		$attribute->set_visible( true );
+		$attribute->set_variation( true );
+		$parent = new WC_Product_Variable();
+		$parent->set_status( 'publish' );
+		$parent->set_attributes( array( $attribute ) );
+		$parent->save();
+		foreach ( $options as $option ) {
+			$variation = new WC_Product_Variation();
+			$variation->set_parent_id( $parent->get_id() );
+			$variation->set_attributes( array( 'size' => $option ) );
+			$variation->set_regular_price( '100' );
+			$variation->set_status( 'publish' );
+			$variation->save();
+			Store::save_prices( $variation->get_id(), array( 'wholesale' => '80' ) );
+		}
+		WC_Product_Variable::sync( $parent->get_id() );
+		Display::register();
+
+		$visitor = $this->variable_queries( $parent->get_id() );
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'wholesale' ) ) );
+		$dealer = $this->variable_queries( $parent->get_id() );
+		$this->assertLessThanOrEqual( $visitor + 2, $dealer );
 	}
 }
