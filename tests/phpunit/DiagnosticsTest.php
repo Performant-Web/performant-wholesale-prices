@@ -1,0 +1,100 @@
+<?php
+/**
+ * Copy diagnostics in Site Health → Info and on the settings screen (SPEC §8 F12, criterion 6).
+ *
+ * @package Performant\WholesalePrices
+ */
+
+namespace Performant\WholesalePrices\Tests;
+
+use Performant\WholesalePrices\Admin\Settings;
+use Performant\WholesalePrices\Lifecycle;
+use Performant\WholesalePrices\Prices\Store;
+use Performant\WholesalePrices\Roles\RoleList;
+use Performant\WholesalePrices\Visibility\Gate;
+use WC_Product_Simple;
+use WP_UnitTestCase;
+
+/**
+ * Covers that the diagnostics hold versions, settings and counts, and never a product, customer or price.
+ */
+class DiagnosticsTest extends WP_UnitTestCase {
+
+	public function set_up() {
+		parent::set_up();
+		add_role( 'wholesale', 'Wholesale' );
+		update_option( RoleList::OPTION, array( 'wholesale' ) );
+		update_option( Gate::MODE_OPTION, 'logged_in' );
+		update_option( Gate::LOGIN_OPTION, 'Members only' );
+	}
+
+	public function tear_down() {
+		wp_set_current_user( 0 );
+		remove_role( 'wholesale' );
+		delete_option( RoleList::OPTION );
+		delete_option( Gate::MODE_OPTION );
+		delete_option( Gate::LOGIN_OPTION );
+		$_POST = array();
+		parent::tear_down();
+	}
+
+	/**
+	 * A product named "Secret Widget" with a wholesale price of 80.
+	 *
+	 * @return int Product id.
+	 */
+	private function priced_product(): int {
+		$product = new WC_Product_Simple();
+		$product->set_name( 'Secret Widget' );
+		$product->set_status( 'publish' );
+		$product->set_regular_price( '100' );
+		$product->save();
+		Store::save_prices( $product->get_id(), array( 'wholesale' => '80' ) );
+		return $product->get_id();
+	}
+
+	/**
+	 * The text the Site Health section gives for the diagnostics.
+	 *
+	 * @return string
+	 */
+	private function site_health_text(): string {
+		$info = Lifecycle::site_health( array() );
+		return $info[ Lifecycle::SECTION ]['fields'][ Lifecycle::SECTION ]['value'];
+	}
+
+	public function test_site_health_section_holds_versions_settings_and_counts_but_no_product_or_price() {
+		$product_id = $this->priced_product();
+		$text       = $this->site_health_text();
+
+		foreach ( array( 'WordPress', 'PHP', 'Plugin version', 'Show prices to: logged_in', 'Dealer roles: wholesale', 'Products with role prices: 1', 'Allow coupons for dealer roles: yes', 'Login text set: yes' ) as $needle ) {
+			$this->assertStringContainsString( $needle, $text );
+		}
+		foreach ( array( 'Secret Widget', (string) $product_id, '80', 'Members only', get_option( 'admin_email' ) ) as $secret ) {
+			$this->assertStringNotContainsString( (string) $secret, $text );
+		}
+	}
+
+	public function test_settings_textarea_holds_the_same_text_as_site_health() {
+		get_role( 'administrator' )->add_cap( 'manage_woocommerce' );
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+
+		ob_start();
+		Settings::render();
+		$html = ob_get_clean();
+
+		get_role( 'administrator' )->remove_cap( 'manage_woocommerce' );
+		$this->assertStringContainsString( 'Copy diagnostics', $html );
+		$this->assertStringContainsString( esc_textarea( $this->site_health_text() ), $html );
+	}
+
+	public function test_a_user_without_manage_woocommerce_cannot_reach_the_diagnostics() {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'subscriber' ) ) );
+
+		ob_start();
+		Settings::render();
+		$html = ob_get_clean();
+
+		$this->assertSame( '', $html );
+	}
+}

@@ -75,6 +75,9 @@ final class Plugin {
 			Admin\VariationFields::register();
 			Admin\PriceCheck::register();
 			Admin\Warnings::register();
+
+			// Adds the section to Site Health → Info; built only when that screen renders (SPEC §8 F12).
+			Lifecycle::register();
 		}
 
 		/**
