@@ -126,17 +126,31 @@ class VariableDisplayTest extends WP_UnitTestCase {
 		return (string) wp_json_encode( $product->get_available_variations() );
 	}
 
-	public function test_variation_data_holds_only_the_viewers_price() {
-		$this->login( 'wholesale' );
+	/**
+	 * Log in as a role, or as a visitor when null, and return one variation field for each variation, in order.
+	 *
+	 * @param string      $field display_price or display_regular_price.
+	 * @param string|null $role  Role, or null for a visitor.
+	 * @return float[]
+	 */
+	private function displayed( string $field, ?string $role ): array {
+		null === $role ? wp_set_current_user( 0 ) : $this->login( $role );
 		$data = json_decode( $this->variation_json(), true );
-		$this->assertEquals( 80, $data[0]['display_price'] );
-		$this->assertEquals( 90, $data[1]['display_price'] );
+		return array_map( 'floatval', array_column( $data, $field ) );
+	}
 
-		foreach ( array( 'contractor', null ) as $role ) {
-			null === $role ? wp_set_current_user( 0 ) : $this->login( $role );
-			$json = $this->variation_json();
-			$this->assertDoesNotMatchRegularExpression( '/(?<![\d.])80(\.0+)?(?![\d.])/', $json );
-		}
+	public function test_variation_data_holds_only_the_viewers_price() {
+		$this->assertSame( array( 80.0, 90.0 ), $this->displayed( 'display_price', 'wholesale' ) );
+		$this->assertSame( array( 100.0, 90.0 ), $this->displayed( 'display_price', 'contractor' ) );
+		$this->assertSame( array( 100.0, 90.0 ), $this->displayed( 'display_price', null ) );
+	}
+
+	/**
+	 * The regular price for a visitor and a contractor is the store's. A dealer's is not asserted: see #37.
+	 */
+	public function test_variation_regular_price_is_the_store_price_for_non_dealers() {
+		$this->assertSame( array( 100.0, 90.0 ), $this->displayed( 'display_regular_price', 'contractor' ) );
+		$this->assertSame( array( 100.0, 90.0 ), $this->displayed( 'display_regular_price', null ) );
 	}
 
 	public function test_no_cross_role_reuse_of_the_variation_prices_cache() {
@@ -146,5 +160,23 @@ class VariableDisplayTest extends WP_UnitTestCase {
 		wp_set_current_user( 0 );
 		$prices = wc_get_product( $this->parent_id )->get_variation_prices( true )['price'];
 		$this->assertSame( array( 90.0, 100.0 ), array( (float) min( $prices ), (float) max( $prices ) ) );
+
+		// The cache holds the dealer's and the visitor's prices of variation A side by side, under different hashes.
+		$cached = json_decode( (string) get_transient( 'wc_var_prices_' . $this->parent_id ), true );
+		$first  = array_map( fn( $entry ) => $entry['price'][ $this->variations[0] ], (array) $cached );
+		$this->assertEqualsCanonicalizing( array( '80.00', '100.00' ), array_values( array_unique( $first ) ) );
+	}
+
+	/**
+	 * The hash WooCommerce keys its variation-prices cache by, as the viewer's role set changes the key (L12).
+	 */
+	public function test_prices_hash_keys_the_dealer_role_set() {
+		// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- WooCommerce's own hook, read here to test our filter on it.
+		$visitor_hash = apply_filters( 'woocommerce_get_variation_prices_hash', array( 'display' ) );
+		$this->login( 'wholesale' );
+		// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- WooCommerce's own hook, read here to test our filter on it.
+		$dealer_hash = apply_filters( 'woocommerce_get_variation_prices_hash', array( 'display' ) );
+		$this->assertArrayNotHasKey( 'perfwhole_roles', $visitor_hash );
+		$this->assertSame( array( 'wholesale' ), $dealer_hash['perfwhole_roles'] );
 	}
 }
