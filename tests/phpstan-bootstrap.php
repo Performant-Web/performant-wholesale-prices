@@ -112,3 +112,15 @@ if ( ! function_exists( 'wc_price' ) ) {
 		return (string) $price;
 	}
 }
+
+// Used by Visibility\Storefront.
+if ( ! function_exists( 'wc_get_page_permalink' ) ) {
+	function wc_get_page_permalink( string $page ): string {
+		return '';
+	}
+}
+
+if ( ! function_exists( 'wc_add_notice' ) ) {
+	function wc_add_notice( string $message, string $type = 'success' ): void {
+	}
+}

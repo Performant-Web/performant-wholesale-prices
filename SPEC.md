@@ -354,7 +354,7 @@ For developers: function `perfwhole_get_price( $product, $user_id = null, $quant
 | F5, Must never 1 | PHPUnit `NoWriteTest` | After display, cart, order and save, `_price`, `_regular_price` and `_sale_price` of every fixture product equal their values before |
 | F6 | Playwright `classic-cart.spec`, `block-cart.spec`, `block-checkout.spec`, `login-logout.spec` | Same unit price in each place; re-pricing on login and logout; order line holds charged price |
 | F7 | PHPUnit `CouponsTest`; Playwright `coupon-block.spec` | Coupon after price; refusal on all paths when off |
-| F8 | PHPUnit `VisibilityTest`; Playwright `login-line.spec` | Line shown, link to My Account, no account or role created by this setting |
+| F8 | PHPUnit `VisibilityTest`, `VisibilityStorefrontTest`; Playwright `hidden-prices.spec` | Line shown, link to My Account, no account or role created by this setting |
 | F10 | PHPUnit `ListPriceTest` | Margin math, rounding, hidden when not above; never "Was"; absent for non-dealers |
 | F12 | PHPUnit `WarningsTest`; Playwright `site-health.spec` | Warnings and the Site Health list; diagnostics hold no prices or names |
 | F13 | Playwright `page-cache.spec` with a caching drop-in | Visitor gets the visitor price after a dealer's load |
