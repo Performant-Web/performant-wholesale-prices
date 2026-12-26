@@ -53,6 +53,9 @@ final class Plugin {
 
 		Prices\CartPricing::register();
 
+		// Registered whatever the role list: the callbacks return at once for a visitor, so the list is not read here.
+		Storefront\BreakTable::register();
+
 		if ( is_admin() ) {
 			Admin\Settings::register();
 			Admin\ProductFields::register();
