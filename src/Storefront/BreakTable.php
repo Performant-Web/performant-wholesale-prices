@@ -33,7 +33,7 @@ final class BreakTable {
 	public static function print_table(): void {
 		global $product;
 		$roles = self::viewer_roles();
-		if ( ! $product instanceof WC_Product || array() === $roles ) {
+		if ( ! $product instanceof WC_Product || array() === $roles || Resolver::is_quote_only( $product ) ) {
 			return;
 		}
 		if ( $product->is_type( 'variable' ) ) {
@@ -61,7 +61,7 @@ final class BreakTable {
 	 */
 	public static function add_variation_table( $data, $product, $variation ) {
 		$roles = self::viewer_roles();
-		if ( array() === $roles || ! is_array( $data ) || ! $variation instanceof WC_Product ) {
+		if ( array() === $roles || ! is_array( $data ) || ! $variation instanceof WC_Product || Resolver::is_quote_only( $variation ) ) {
 			return $data;
 		}
 		$rows = self::rows( $variation, $roles );
@@ -185,6 +185,9 @@ final class BreakTable {
 	 * @param string[]   $roles   The viewer's dealer roles.
 	 */
 	public static function margin_lines( WC_Product $product, array $roles ): string {
+		if ( Resolver::is_quote_only( $product ) ) {
+			return '';
+		}
 		$price = Resolver::resolve( $product, $roles, 1 )->price;
 		if ( '' === $price || ! is_numeric( $price ) ) {
 			return '';

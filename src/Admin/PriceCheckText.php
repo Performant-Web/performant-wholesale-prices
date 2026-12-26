@@ -133,6 +133,9 @@ final class PriceCheckText {
 				/* translators: 1: role, 2: price */
 				$text = sprintf( __( 'Ignored: the %1$s price %2$s is above the store\'s current price.', 'performant-wholesale-prices-for-woocommerce' ), $role, $amount );
 				break;
+			case 'quote-only':
+				$text = __( 'Not priced by this plugin: Request a Quote marks this product quote-only.', 'performant-wholesale-prices-for-woocommerce' );
+				break;
 			default:
 				/* translators: %s: price */
 				$text = sprintf( __( 'Applied: a filter asked for more than the store price, so the store price %s is used.', 'performant-wholesale-prices-for-woocommerce' ), $amount );
