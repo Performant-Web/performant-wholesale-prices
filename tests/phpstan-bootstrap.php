@@ -37,6 +37,16 @@ if ( ! class_exists( 'WC_Product' ) ) {
 		public function get_type(): string {
 			return 'simple';
 		}
+		public function get_name(): string {
+			return '';
+		}
+		public function get_regular_price(): string {
+			return '';
+		}
+		/** @return int[] */
+		public function get_children(): array {
+			return array();
+		}
 		/** @param string $context */
 		public function get_price( $context = 'view' ): string {
 			return '';
@@ -56,6 +66,20 @@ if ( ! class_exists( 'WC_Product' ) ) {
 		/** @param mixed $value */
 		public function update_meta_data( string $key, $value ): void {}
 		public function delete_meta_data( string $key ): void {}
+	}
+}
+
+if ( ! class_exists( 'WC_Product_Variation' ) ) {
+	class WC_Product_Variation extends WC_Product {}
+}
+
+if ( ! function_exists( 'wc_get_formatted_variation' ) ) {
+	/**
+	 * @param mixed $variation Variation.
+	 * @param bool  $flat      Flat text.
+	 */
+	function wc_get_formatted_variation( $variation, $flat = false ): string {
+		return '';
 	}
 }
 

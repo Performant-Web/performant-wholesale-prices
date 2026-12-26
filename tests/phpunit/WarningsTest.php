@@ -1,0 +1,150 @@
+<?php
+/**
+ * Admin\Warnings (SPEC §8 F12, F4, F10).
+ *
+ * @package Performant\WholesalePrices
+ */
+
+namespace Performant\WholesalePrices\Tests;
+
+use Performant\WholesalePrices\Admin\Warnings;
+use Performant\WholesalePrices\Prices\Store;
+use WC_Product_Simple;
+use WC_Product_Variable;
+use WC_Product_Variation;
+use WP_UnitTestCase;
+
+/**
+ * Covers each warning, that values stay as typed, and the Quantity Rules step.
+ */
+class WarningsTest extends WP_UnitTestCase {
+
+	public function set_up() {
+		parent::set_up();
+		add_role( 'wholesale', 'Wholesale' );
+		update_option( 'perfwhole_roles', array( 'wholesale' ) );
+	}
+
+	public function tear_down() {
+		remove_role( 'wholesale' );
+		parent::tear_down();
+	}
+
+	private function simple( string $regular = '100' ): WC_Product_Simple {
+		$product = new WC_Product_Simple();
+		$product->set_name( 'Widget' );
+		$product->set_regular_price( $regular );
+		$product->save();
+		return $product;
+	}
+
+	private function text( array $warnings ): string {
+		return implode( "\n", $warnings );
+	}
+
+	/**
+	 * One break row.
+	 *
+	 * @param int    $qty   Quantity.
+	 * @param string $price Price.
+	 * @return array<string, mixed>
+	 */
+	private static function row( int $qty, string $price ): array {
+		return array(
+			'qty'   => $qty,
+			'price' => $price,
+		);
+	}
+
+	/**
+	 * Runs first on purpose: the stub function below cannot be removed once defined.
+	 */
+	public function test_without_quantity_rules_there_is_no_step_warning(): void {
+		$product = $this->simple();
+		Store::save_breaks( $product->get_id(), array( 'wholesale' => array( self::row( 12, '50' ) ) ) );
+		Store::save_prices( $product->get_id(), array( 'wholesale' => '80' ) );
+		$this->assertFalse( function_exists( 'perfqr_get_rules' ) );
+		$this->assertSame( array(), Warnings::for_product( $product ) );
+	}
+
+	public function test_role_price_above_regular_warns_and_keeps_the_value(): void {
+		$product = $this->simple();
+		Store::save_prices( $product->get_id(), array( 'wholesale' => '120' ) );
+		$text = $this->text( Warnings::for_product( $product ) );
+		$this->assertStringContainsString( 'Wholesale price on Widget is above the regular price', $text );
+		$this->assertSame( '120', Store::prices( $product->get_id() )['wholesale'] );
+	}
+
+	public function test_variation_warning_names_its_attributes(): void {
+		$parent = new WC_Product_Variable();
+		$parent->set_name( 'Shirt' );
+		$attribute = new \WC_Product_Attribute();
+		$attribute->set_name( 'Size' );
+		$attribute->set_options( array( 'large', 'small' ) );
+		$attribute->set_variation( true );
+		$attribute->set_visible( true );
+		$parent->set_attributes( array( $attribute ) );
+		$parent->save();
+		$variation = new WC_Product_Variation();
+		$variation->set_parent_id( $parent->get_id() );
+		$variation->set_attributes( array( 'size' => 'large' ) );
+		$variation->set_regular_price( '100' );
+		$variation->save();
+		Store::save_prices( $variation->get_id(), array( 'wholesale' => '120' ) );
+		$text = $this->text( Warnings::for_product( wc_get_product( $parent->get_id() ) ) );
+		$this->assertStringContainsString( 'Shirt (', $text );
+		$this->assertStringContainsString( 'large', $text );
+		$this->assertStringContainsString( 'Wholesale price on', $text );
+	}
+
+	public function test_break_equal_to_role_price_warns(): void {
+		$product = $this->simple();
+		Store::save_prices( $product->get_id(), array( 'wholesale' => '80' ) );
+		Store::save_breaks( $product->get_id(), array( 'wholesale' => array( self::row( 12, '80' ) ) ) );
+		$this->assertStringContainsString( 'quantity break from 12 on Widget is not below', $this->text( Warnings::for_product( $product ) ) );
+	}
+
+	public function test_repeated_break_price_warns_on_the_second_row(): void {
+		$product = $this->simple();
+		Store::save_prices( $product->get_id(), array( 'wholesale' => '80' ) );
+		Store::save_breaks(
+			$product->get_id(),
+			array( 'wholesale' => array( self::row( 6, '72' ), self::row( 12, '72' ) ) )
+		);
+		$warnings = Warnings::for_product( $product );
+		$this->assertCount( 1, $warnings );
+		$this->assertStringContainsString( 'from 12', $warnings[0] );
+	}
+
+	public function test_list_price_not_above_role_price_warns(): void {
+		$product = $this->simple();
+		Store::save_prices( $product->get_id(), array( 'wholesale' => '80' ) );
+		Store::save_list_price( $product->get_id(), '75' );
+		$this->assertStringContainsString( 'List price on Widget is not above the Wholesale price', $this->text( Warnings::for_product( $product ) ) );
+	}
+
+	public function test_clean_product_has_no_warnings(): void {
+		$product = $this->simple();
+		Store::save_prices( $product->get_id(), array( 'wholesale' => '80' ) );
+		Store::save_breaks( $product->get_id(), array( 'wholesale' => array( self::row( 12, '70' ) ) ) );
+		Store::save_list_price( $product->get_id(), '100' );
+		$this->assertSame( array(), Warnings::for_product( $product ) );
+	}
+
+	public function test_quantity_rules_step_blocks_a_break(): void {
+		if ( ! function_exists( 'perfqr_get_rules' ) ) {
+			// phpcs:ignore Universal.Files.SeparateFunctionsFromOO.Mixed
+			eval( 'function perfqr_get_rules( $product ) { return array( "min" => 0, "max" => 0, "step" => 10 ); }' ); // phpcs:ignore Squiz.PHP.Eval.Discouraged
+		}
+		$product = $this->simple();
+		Store::save_prices( $product->get_id(), array( 'wholesale' => '80' ) );
+		Store::save_breaks(
+			$product->get_id(),
+			array( 'wholesale' => array( self::row( 12, '70' ), self::row( 20, '60' ) ) )
+		);
+		$warnings = Warnings::for_product( $product );
+		$this->assertCount( 1, $warnings );
+		$this->assertStringContainsString( 'from 12', $warnings[0] );
+		$this->assertStringContainsString( 'cannot be bought', $warnings[0] );
+	}
+}
