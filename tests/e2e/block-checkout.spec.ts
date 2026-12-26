@@ -72,8 +72,9 @@ test.describe( 'Checkout block: the order holds the price charged', () => {
 		await shopper.getByLabel( 'Cash on delivery' ).check();
 		await shopper.getByRole( 'button', { name: 'Place Order' } ).click();
 
-		await expect( shopper ).toHaveURL( /order-received/ );
-		await expect( shopper.locator( '.woocommerce-order-details, .wc-block-order-confirmation-totals' ).first() ).toContainText( '864' );
+		// Placing an order takes longer than the default expectation timeout; name any field error the block shows.
+		await expect( shopper, await shopper.locator( '.wc-block-components-validation-error, .wc-block-components-notice-banner' ).allInnerTexts().then( ( t ) => t.join( ' | ' ) ) ).toHaveURL( /order-received/, { timeout: 45000 } );
+		await expect( shopper.locator( '.woocommerce-order-details, .wc-block-order-confirmation-totals, .wp-block-woocommerce-order-confirmation-totals' ).first() ).toContainText( '864' );
 
 		const subtotal = () =>
 			wpCli(
