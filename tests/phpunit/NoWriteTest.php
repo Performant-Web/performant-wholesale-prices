@@ -7,6 +7,7 @@
 
 namespace Performant\WholesalePrices\Tests;
 
+use Performant\WholesalePrices\Prices\CartPricing;
 use Performant\WholesalePrices\Prices\Display;
 use Performant\WholesalePrices\Prices\Store;
 use Performant\WholesalePrices\Roles\RoleList;
@@ -105,5 +106,28 @@ class NoWriteTest extends WP_UnitTestCase {
 		$view->get_available_variations();
 
 		$this->assertSame( $before, $this->snapshot( $ids ) );
+	}
+
+	public function test_cart_and_order_change_no_price_data() {
+		CartPricing::register();
+		$product = new WC_Product_Simple();
+		$product->set_status( 'publish' );
+		$product->set_regular_price( '100' );
+		$product->set_sale_price( '85' );
+		$product->save();
+		Store::save_prices( $product->get_id(), array( 'wholesale' => '80' ) );
+		$before = $this->snapshot( array( $product->get_id() ) );
+
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'wholesale' ) ) );
+		WC()->initialize_session();
+		WC()->initialize_cart();
+		WC()->cart->empty_cart();
+		WC()->cart->add_to_cart( $product->get_id(), 3 );
+		WC()->cart->calculate_totals();
+		$order = wc_create_order();
+		WC()->checkout()->set_data_from_cart( $order );
+		$order->save();
+
+		$this->assertSame( $before, $this->snapshot( array( $product->get_id() ) ) );
 	}
 }
