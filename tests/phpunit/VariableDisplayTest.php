@@ -127,21 +127,30 @@ class VariableDisplayTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Log in as a role, or as a visitor when null, and return each variation's display_price, in order.
+	 * Log in as a role, or as a visitor when null, and return one variation field for each variation, in order.
 	 *
-	 * @param string|null $role Role, or null for a visitor.
+	 * @param string      $field display_price or display_regular_price.
+	 * @param string|null $role  Role, or null for a visitor.
 	 * @return float[]
 	 */
-	private function displayed_prices( ?string $role ): array {
+	private function displayed( string $field, ?string $role ): array {
 		null === $role ? wp_set_current_user( 0 ) : $this->login( $role );
 		$data = json_decode( $this->variation_json(), true );
-		return array_map( 'floatval', array_column( $data, 'display_price' ) );
+		return array_map( 'floatval', array_column( $data, $field ) );
 	}
 
 	public function test_variation_data_holds_only_the_viewers_price() {
-		$this->assertSame( array( 80.0, 90.0 ), $this->displayed_prices( 'wholesale' ) );
-		$this->assertSame( array( 100.0, 90.0 ), $this->displayed_prices( 'contractor' ) );
-		$this->assertSame( array( 100.0, 90.0 ), $this->displayed_prices( null ) );
+		$this->assertSame( array( 80.0, 90.0 ), $this->displayed( 'display_price', 'wholesale' ) );
+		$this->assertSame( array( 100.0, 90.0 ), $this->displayed( 'display_price', 'contractor' ) );
+		$this->assertSame( array( 100.0, 90.0 ), $this->displayed( 'display_price', null ) );
+	}
+
+	/**
+	 * The regular price for a visitor and a contractor is the store's. A dealer's is not asserted: see #37.
+	 */
+	public function test_variation_regular_price_is_the_store_price_for_non_dealers() {
+		$this->assertSame( array( 100.0, 90.0 ), $this->displayed( 'display_regular_price', 'contractor' ) );
+		$this->assertSame( array( 100.0, 90.0 ), $this->displayed( 'display_regular_price', null ) );
 	}
 
 	public function test_no_cross_role_reuse_of_the_variation_prices_cache() {
