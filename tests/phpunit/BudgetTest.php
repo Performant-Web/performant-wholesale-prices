@@ -11,6 +11,7 @@ use Performant\WholesalePrices\Prices\CartPricing;
 use Performant\WholesalePrices\Prices\Display;
 use Performant\WholesalePrices\Prices\Store;
 use Performant\WholesalePrices\Roles\RoleList;
+use Performant\WholesalePrices\Storefront\BreakTable;
 use WC_Product_Attribute;
 use WC_Product_Simple;
 use WC_Product_Variable;
@@ -163,5 +164,53 @@ class BudgetTest extends WP_UnitTestCase {
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'wholesale' ) ) );
 		$dealer = $this->cart_queries();
 		$this->assertLessThanOrEqual( $visitor + 3, $dealer );
+	}
+
+	/**
+	 * Queries to render a dealer's break table on a product page, cold cache.
+	 *
+	 * @param int $id Product id.
+	 */
+	private function table_queries( int $id ): int {
+		global $wpdb;
+		wp_cache_flush();
+		$before = $wpdb->num_queries;
+		// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound
+		$GLOBALS['product'] = wc_get_product( $id );
+		ob_start();
+		BreakTable::print_table();
+		ob_end_clean();
+		return $wpdb->num_queries - $before;
+	}
+
+	public function test_break_table_adds_at_most_two_queries_and_no_script() {
+		wp_dequeue_script( 'perfwhole-break-table' );
+		$id = (int) get_posts(
+			array(
+				'post_type'   => 'product',
+				'numberposts' => 1,
+				'fields'      => 'ids',
+			)
+		)[0];
+		Store::save_breaks(
+			$id,
+			array(
+				'wholesale' => array(
+					array(
+						'qty'   => 12,
+						'price' => '72',
+					),
+				),
+			)
+		);
+		$visitor = $this->table_queries( $id );
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'wholesale' ) ) );
+		$dealer = $this->table_queries( $id );
+		$this->assertLessThanOrEqual( $visitor + 2, $dealer );
+		$this->assertFalse( wp_script_is( 'perfwhole-break-table', 'enqueued' ) );
+	}
+
+	public function test_break_table_script_is_under_2_kb() {
+		$this->assertLessThan( 2048, filesize( PERFWHOLE_DIR . '/assets/break-table.js' ) );
 	}
 }

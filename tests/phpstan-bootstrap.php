@@ -92,3 +92,23 @@ if ( ! function_exists( 'wc_format_localized_price' ) ) {
 		return (string) $value;
 	}
 }
+
+// Price display helpers the break table calls, for PHPStan only.
+if ( ! function_exists( 'wc_get_price_to_display' ) ) {
+	/**
+	 * @param WC_Product           $product Product.
+	 * @param array<string, mixed> $args    Arguments.
+	 */
+	function wc_get_price_to_display( $product, $args = array() ): float {
+		return 0.0;
+	}
+}
+
+if ( ! function_exists( 'wc_price' ) ) {
+	/**
+	 * @param float $price Price.
+	 */
+	function wc_price( $price ): string {
+		return (string) $price;
+	}
+}
