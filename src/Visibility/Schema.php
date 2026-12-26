@@ -28,6 +28,20 @@ final class Schema {
 	private static bool $rebuilding = false;
 
 	/**
+	 * Set while the visitor's Open Graph tags are being built, so a re-entry does not build them again.
+	 *
+	 * @var bool
+	 */
+	private static bool $rebuilding_open_graph = false;
+
+	/**
+	 * Test seam: when set, returns the object to call get_tags() on instead of WooCommerce's container.
+	 *
+	 * @var callable|null
+	 */
+	private static $open_graph_builder = null;
+
+	/**
 	 * Hook the dealer callbacks, and the hiding callbacks when the setting hides prices from anyone.
 	 */
 	public static function register(): void {
@@ -109,6 +123,16 @@ final class Schema {
 			return $tags;
 		}
 		unset( $context );
+		return self::without_price_groups( $tags );
+	}
+
+	/**
+	 * The tag groups with every product:price*, og:price* and sale_price property removed; empty groups go.
+	 *
+	 * @param array<mixed> $tags Ordered tag groups.
+	 * @return array<mixed>
+	 */
+	private static function without_price_groups( array $tags ): array {
 		$clean = array();
 		foreach ( $tags as $group ) {
 			if ( is_array( $group ) ) {
@@ -133,17 +157,62 @@ final class Schema {
 	 * @return mixed
 	 */
 	public static function visitor_open_graph_tags( $tags, $context = null ) {
-		$class = '\\Automattic\\WooCommerce\\Internal\\StructuredData\\ProductOpenGraphTags';
-		if ( ! is_array( $tags ) || ! $context instanceof WC_Product || array() === RoleList::user_roles() || ! class_exists( $class ) ) {
+		if ( ! is_array( $tags ) || ! $context instanceof WC_Product || array() === RoleList::user_roles() ) {
 			return $tags;
 		}
-		$visitor = Display::without_dealer_prices(
-			static function () use ( $class, $context ) {
-				// @phpstan-ignore-next-line -- WooCommerce's container, loaded when this runs.
-				return wc_get_container()->get( $class )->get_tags( $context );
-			}
-		);
-		return is_array( $visitor ) ? $visitor : $tags;
+		// Re-entered from inside the rebuild: keep the prices out rather than feed a dealer's price into it.
+		if ( self::$rebuilding_open_graph ) {
+			return self::without_price_groups( $tags );
+		}
+		$visitor = self::visitor_open_graph_groups( $context );
+		// When the rebuild cannot run, a page with no price tag is safe; a dealer's price in a shared tag is not.
+		return null === $visitor ? self::without_price_groups( $tags ) : $visitor;
+	}
+
+	/**
+	 * WooCommerce's tags for the product with the dealer prices off, or null when the rebuild cannot run.
+	 *
+	 * @param WC_Product $product Product.
+	 * @return array<mixed>|null
+	 */
+	private static function visitor_open_graph_groups( WC_Product $product ): ?array {
+		self::$rebuilding_open_graph = true;
+		try {
+			$visitor = Display::without_dealer_prices(
+				static function () use ( $product ) {
+					$builder = self::open_graph_builder();
+					return is_object( $builder ) && method_exists( $builder, 'get_tags' ) ? $builder->get_tags( $product ) : null;
+				}
+			);
+		} catch ( \Throwable ) {
+			$visitor = null;
+		} finally {
+			self::$rebuilding_open_graph = false;
+		}
+		return is_array( $visitor ) ? $visitor : null;
+	}
+
+	/**
+	 * WooCommerce's Open Graph builder from its container, or the test stub.
+	 *
+	 * @return mixed
+	 */
+	private static function open_graph_builder() {
+		if ( null !== self::$open_graph_builder ) {
+			return ( self::$open_graph_builder )();
+		}
+		$class = '\\Automattic\\WooCommerce\\Internal\\StructuredData\\ProductOpenGraphTags';
+		// @phpstan-ignore-next-line -- WooCommerce's container, loaded when this runs.
+		return class_exists( $class ) ? wc_get_container()->get( $class ) : null;
+	}
+
+	/**
+	 * Tests replace WooCommerce's Open Graph builder with a stub; null restores the container's.
+	 *
+	 * @param callable|null $builder Returns the object to call get_tags() on.
+	 */
+	public static function use_open_graph_builder( ?callable $builder ): void {
+		self::$open_graph_builder = $builder;
 	}
 
 	/**
