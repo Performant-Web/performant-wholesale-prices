@@ -19,9 +19,21 @@ use WP_UnitTestCase;
  */
 class ProductFieldsTest extends WP_UnitTestCase {
 
+	/**
+	 * The store's decimal and thousand separators, restored in tear_down().
+	 *
+	 * @var array<string, string|false>
+	 */
+	private array $saved_separators = array();
+
 	public function set_up() {
 		parent::set_up();
 		update_option( 'woocommerce_price_num_decimals', 2 );
+		// Keep the store's separators so the comma cases can change them without leaking into later tests.
+		$this->saved_separators = array(
+			'decimal'  => get_option( 'woocommerce_price_decimal_sep' ),
+			'thousand' => get_option( 'woocommerce_price_thousand_sep' ),
+		);
 		update_option( 'woocommerce_price_decimal_sep', '.' );
 		update_option( 'woocommerce_price_thousand_sep', ',' );
 		add_role( 'wholesale', 'Wholesale' );
@@ -35,6 +47,8 @@ class ProductFieldsTest extends WP_UnitTestCase {
 	}
 
 	public function tear_down() {
+		update_option( 'woocommerce_price_decimal_sep', $this->saved_separators['decimal'] );
+		update_option( 'woocommerce_price_thousand_sep', $this->saved_separators['thousand'] );
 		remove_role( 'wholesale' );
 		foreach ( array( 'edit_products', 'edit_published_products', 'edit_others_products', 'publish_products' ) as $cap ) {
 			get_role( 'administrator' )->remove_cap( $cap );
@@ -111,9 +125,6 @@ class ProductFieldsTest extends WP_UnitTestCase {
 		$this->post( array( 'wholesale' => '80,5' ) );
 		$this->save( wc_get_product( $product->get_id() ) );
 		$this->assertSame( array( 'wholesale' => '80.5' ), Store::prices( $product->get_id() ) );
-
-		update_option( 'woocommerce_price_decimal_sep', '.' );
-		update_option( 'woocommerce_price_thousand_sep', ',' );
 	}
 
 	public function test_bad_amounts_are_not_stored_and_the_old_value_stays() {
@@ -298,9 +309,6 @@ class ProductFieldsTest extends WP_UnitTestCase {
 		$this->post_list_price( '120,5' );
 		$this->save( wc_get_product( $product->get_id() ) );
 		$this->assertSame( '120.5', Store::list_price( $product->get_id() ) );
-
-		update_option( 'woocommerce_price_decimal_sep', '.' );
-		update_option( 'woocommerce_price_thousand_sep', ',' );
 	}
 
 	public function test_nothing_is_saved_for_a_list_price_without_capability_or_nonce() {
