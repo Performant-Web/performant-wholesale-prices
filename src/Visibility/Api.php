@@ -47,21 +47,21 @@ final class Api {
 		if ( ! $response instanceof \WP_REST_Response || ! $request instanceof \WP_REST_Request || Gate::can_see_prices() ) {
 			return $response;
 		}
+		// Any product route of the Store API, versioned or not, by shape rather than a list of routes.
 		$route = untrailingslashit( $request->get_route() );
-		if ( 'GET' !== $request->get_method() ) {
+		if ( 'GET' !== $request->get_method() || 1 !== preg_match( '#^/wc/store(/v\d+)?/products(/|$)#', $route ) ) {
 			return $response;
 		}
 		$data = $response->get_data();
-		if ( '/wc/store/v1/products/collection-data' === $route ) {
-			if ( is_array( $data ) ) {
-				$data['price_range'] = null;
-			}
-		} elseif ( '/wc/store/v1/products' === $route && is_array( $data ) ) {
-			$data = array_map( array( self::class, 'hide_store_product' ), $data );
-		} elseif ( 1 === preg_match( '#^/wc/store/v1/products/\d+$#', $route ) && is_array( $data ) ) {
+		if ( ! is_array( $data ) ) {
+			return $response;
+		}
+		if ( 1 === preg_match( '#/products/collection-data$#', $route ) ) {
+			$data['price_range'] = null;
+		} elseif ( isset( $data['prices'] ) ) {
 			$data = self::hide_store_product( $data );
 		} else {
-			return $response;
+			$data = array_map( array( self::class, 'hide_store_product' ), $data );
 		}
 		$response->set_data( $data );
 		return $response;
@@ -74,21 +74,18 @@ final class Api {
 	 * @return mixed
 	 */
 	private static function hide_store_product( $product ) {
-		if ( ! is_array( $product ) ) {
+		if ( ! is_array( $product ) || ! isset( $product['prices'] ) ) {
 			return $product;
 		}
-		if ( isset( $product['prices'] ) ) {
-			// The Store API hands the prices over as an object; keep its type.
-			$prices = (array) $product['prices'];
-			foreach ( array( 'price', 'regular_price', 'sale_price' ) as $key ) {
-				if ( isset( $prices[ $key ] ) ) {
-					$prices[ $key ] = '';
-				}
+		// The Store API hands the prices over as an object; keep its type.
+		$prices = (array) $product['prices'];
+		foreach ( array( 'price', 'regular_price', 'sale_price' ) as $key ) {
+			if ( isset( $prices[ $key ] ) ) {
+				$prices[ $key ] = '';
 			}
-			$prices['price_range'] = null;
-
-			$product['prices'] = is_object( $product['prices'] ) ? (object) $prices : $prices;
 		}
+		$prices['price_range'] = null;
+		$product['prices']     = is_object( $product['prices'] ) ? (object) $prices : $prices;
 		$product['price_html'] = esc_html( Gate::message() );
 		return $product;
 	}
