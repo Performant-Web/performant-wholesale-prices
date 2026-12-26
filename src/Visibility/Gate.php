@@ -48,8 +48,6 @@ final class Gate {
 				'sanitize_callback' => array( self::class, 'sanitize_roles' ),
 			)
 		);
-		// The storefront checks the autoloaded options only, so the mode must always be autoloaded.
-		add_action( 'add_option_' . self::MODE_OPTION, array( self::class, 'autoload_mode' ) );
 		foreach ( array( self::LOGIN_OPTION, self::DENIED_OPTION ) as $option ) {
 			register_setting( 'perfwhole', $option, $text );
 			add_action( 'add_option_' . $option, array( self::class, 'drop_blank' ), 10, 2 );
@@ -58,10 +56,30 @@ final class Gate {
 	}
 
 	/**
+	 * Keep the mode autoloaded: the storefront reads only autoloaded options, so a mode stored with autoload
+	 * off would read as "everyone". Hooked on every request, so WP-CLI and REST writes are covered too.
+	 */
+	public static function register(): void {
+		add_action( 'add_option_' . self::MODE_OPTION, array( self::class, 'autoload_mode' ) );
+		add_action( 'update_option_' . self::MODE_OPTION, array( self::class, 'autoload_mode' ) );
+		add_action( 'admin_init', array( self::class, 'restore_autoload' ) );
+	}
+
+	/**
 	 * Make sure the mode option is autoloaded.
 	 */
 	public static function autoload_mode(): void {
 		wp_set_option_autoload( self::MODE_OPTION, true );
+	}
+
+	/**
+	 * On an admin load, put the mode back in the autoloaded options if the row exists but was switched off.
+	 * One get_option here; the front end never pays it (SPEC §10).
+	 */
+	public static function restore_autoload(): void {
+		if ( ! isset( wp_load_alloptions()[ self::MODE_OPTION ] ) && false !== get_option( self::MODE_OPTION, false ) ) {
+			self::autoload_mode();
+		}
 	}
 
 	/**
