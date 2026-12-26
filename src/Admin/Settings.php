@@ -7,6 +7,7 @@
 
 namespace Performant\WholesalePrices\Admin;
 
+use Performant\WholesalePrices\Coupons\DealerSwitch;
 use Performant\WholesalePrices\Roles\RoleList;
 use Performant\WholesalePrices\Visibility\Gate;
 
@@ -55,6 +56,7 @@ final class Settings {
 	 */
 	public static function register_setting(): void {
 		Gate::register_settings();
+		DealerSwitch::register_setting();
 		register_setting(
 			'perfwhole',
 			RoleList::OPTION,
@@ -157,6 +159,14 @@ final class Settings {
 							</label><br>
 						<?php endforeach; ?>
 						<p class="description"><?php esc_html_e( 'Customers with a ticked role get that role\'s prices.', 'performant-wholesale-prices-for-woocommerce' ); ?></p>
+					</fieldset></td>
+				</tr></table>
+				<table class="form-table" role="presentation"><tr>
+					<th scope="row"><?php esc_html_e( 'Coupons', 'performant-wholesale-prices-for-woocommerce' ); ?></th>
+					<td><fieldset>
+						<input type="hidden" name="<?php echo esc_attr( DealerSwitch::OPTION ); ?>" value="no">
+						<label><input type="checkbox" name="<?php echo esc_attr( DealerSwitch::OPTION ); ?>" value="yes" <?php checked( DealerSwitch::allowed() ); ?>> <?php esc_html_e( 'Allow coupons for dealer roles', 'performant-wholesale-prices-for-woocommerce' ); ?></label>
+						<p class="description"><?php esc_html_e( 'When off, customers with a dealer role cannot use coupons.', 'performant-wholesale-prices-for-woocommerce' ); ?></p>
 					</fieldset></td>
 				</tr></table>
 				<?php self::render_visibility(); ?>
