@@ -9,6 +9,7 @@
 
 namespace Performant\WholesalePrices\Tests;
 
+use Automattic\WooCommerce\Internal\StructuredData\ProductOpenGraphTags;
 use Performant\WholesalePrices\Prices\Display;
 use Performant\WholesalePrices\Prices\Store;
 use Performant\WholesalePrices\Roles\RoleList;
@@ -49,6 +50,7 @@ class VisibilitySchemaTest extends WP_UnitTestCase {
 			remove_filter( $hook, array( Schema::class, $method ), 9999 );
 		}
 		remove_filter( 'woocommerce_open_graph_tags', array( Schema::class, 'visitor_open_graph_tags' ), 9998 );
+		Schema::use_open_graph_builder( null );
 		wp_set_current_user( 0 );
 		delete_option( Gate::MODE_OPTION );
 		delete_option( RoleList::OPTION );
@@ -180,6 +182,110 @@ class VisibilitySchemaTest extends WP_UnitTestCase {
 			null
 		);
 		$this->assertSame( array( array( 'og:title' => 'Widget' ) ), $tags );
+	}
+
+	/**
+	 * WooCommerce's own Open Graph tags for a product, as its product page builds them for the current user.
+	 *
+	 * @param \WC_Product $product Product.
+	 */
+	private function real_tags( $product ): array {
+		return wc_get_container()->get( ProductOpenGraphTags::class )->get_tags( $product );
+	}
+
+	/**
+	 * The tags a page gets after the filter, as the product page prints them.
+	 *
+	 * @param \WC_Product $product Product.
+	 */
+	private function filtered_tags( $product ): array {
+		return apply_filters( 'woocommerce_open_graph_tags', $this->real_tags( $product ), $product );
+	}
+
+	/**
+	 * Every property of the tag groups, flattened.
+	 *
+	 * @param array $groups Ordered tag groups.
+	 */
+	private function flat( array $groups ): array {
+		return array_merge( array(), ...array_values( array_filter( $groups, 'is_array' ) ) );
+	}
+
+	private function price_keys( array $groups ): array {
+		return array_values( array_filter( array_keys( $this->flat( $groups ) ), static fn( $key ) => 1 === preg_match( '/^(product|og):(price|sale_price)(:|$)/', (string) $key ) ) );
+	}
+
+	public function test_dealer_open_graph_tags_are_the_visitors() {
+		$this->mode( 'everyone' );
+		$product = $this->simple();
+		$this->dealer();
+		$this->assertSame( '80.00', $this->flat( $this->real_tags( $product ) )['product:price:amount'] );
+		$before = did_filter( 'woocommerce_open_graph_tags' );
+		$tags   = $this->filtered_tags( $product );
+		// One pass through the hook: a rebuild that re-entered the filter would count more.
+		$this->assertSame( 1, did_filter( 'woocommerce_open_graph_tags' ) - $before );
+		$this->assertSame( '85.00', $this->flat( $tags )['product:price:amount'] );
+	}
+
+	public function test_visitor_open_graph_tags_have_no_price_when_hidden() {
+		$this->mode( 'logged_in' );
+		$tags = $this->filtered_tags( $this->simple() );
+		$this->assertSame( array(), $this->price_keys( $tags ) );
+		$this->assertArrayHasKey( 'og:type', $this->flat( $tags ) );
+	}
+
+	public function test_dealer_open_graph_tags_lose_prices_when_builder_is_missing() {
+		$this->mode( 'everyone' );
+		$product = $this->simple();
+		$this->dealer();
+		Schema::use_open_graph_builder( static fn() => new \stdClass() );
+		$tags = $this->filtered_tags( $product );
+		$this->assertSame( array(), $this->price_keys( $tags ) );
+		$this->assertArrayHasKey( 'og:type', $this->flat( $tags ) );
+	}
+
+	public function test_dealer_open_graph_tags_lose_prices_when_builder_throws() {
+		$this->mode( 'everyone' );
+		$product = $this->simple();
+		$this->dealer();
+		Schema::use_open_graph_builder(
+			static function () {
+				throw new \RuntimeException( 'boom' );
+			}
+		);
+		$this->assertSame( array(), $this->price_keys( $this->filtered_tags( $product ) ) );
+	}
+
+	public function test_dealer_open_graph_tags_lose_prices_when_result_is_not_a_list() {
+		$this->mode( 'everyone' );
+		$product = $this->simple();
+		$this->dealer();
+		Schema::use_open_graph_builder(
+			static fn() => new class() {
+				public function get_tags( $product ) {
+					return 'not tags';
+				}
+			}
+		);
+		$this->assertSame( array(), $this->price_keys( $this->filtered_tags( $product ) ) );
+	}
+
+	public function test_open_graph_rebuild_that_reenters_the_filter_stops_and_leaks_no_price() {
+		$this->mode( 'everyone' );
+		$product = $this->simple();
+		$this->dealer();
+		Schema::use_open_graph_builder(
+			static fn() => new class() {
+				public function get_tags( $product ) {
+					return apply_filters( 'woocommerce_open_graph_tags', array( array( 'product:price:amount' => '80.00' ) ), $product );
+				}
+			}
+		);
+		$before = did_filter( 'woocommerce_open_graph_tags' );
+		$tags   = $this->filtered_tags( $product );
+		// Outer call and the one re-entry, and no more.
+		$this->assertSame( 2, did_filter( 'woocommerce_open_graph_tags' ) - $before );
+		$this->assertSame( array(), $this->price_keys( $tags ) );
 	}
 
 	public function test_administrator_keeps_woocommerces_own() {
