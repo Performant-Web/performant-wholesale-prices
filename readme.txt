@@ -18,3 +18,4 @@ Performant Wholesale Prices for WooCommerce is in development and not yet releas
 = 0.1.0 =
 * In development.
 * Plugin does nothing and shows a notice on the Plugins screen when WooCommerce is missing or older than 11.2; activation stores nothing.
+* Settings screen under WooCommerce → Wholesale Prices: choose which roles are dealer roles, or add one Dealer role with a button.
