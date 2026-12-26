@@ -252,7 +252,7 @@ Terms. A **dealer role** is a role the owner listed in settings. A **role price*
 | 13 | `Admin\ProductFields` (with `Admin\VariationFields` for each variation and `Admin\FieldMessages`, the rejection texts) | The role, break and list price fields on the product and on each variation, saved with nonce and capability | 2 |
 | 14 | `Admin\Settings` | The one settings screen | 1 |
 | 15 | `Admin\PriceCheck` | The price check screen | 3 |
-| 16 | `Admin\Warnings` | Editor warnings and the Site Health test | 2, 3 |
+| 16 | `Admin\Warnings` | Editor warnings and the two Site Health tests (price warnings; a currency switcher is active: registered only when `woocommerce_currency` has a callback) | 2, 3 |
 | 17 | `Api` | `perfwhole_get_price()` and the filters below | 3 |
 | 18 | `Lifecycle` | Requirement check, activation, uninstall, diagnostics | WordPress |
 

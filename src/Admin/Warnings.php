@@ -25,6 +25,174 @@ final class Warnings {
 	public static function register(): void {
 		add_action( 'woocommerce_process_product_meta', array( self::class, 'after_product_save' ), 99 );
 		add_action( 'woocommerce_save_product_variation', array( self::class, 'after_variation_save' ), 99 );
+		add_filter( 'site_status_tests', array( self::class, 'site_health_tests' ) );
+	}
+
+	/**
+	 * Add the two Site Health tests (direct tests).
+	 *
+	 * @param array $tests Registered tests.
+	 * @phpstan-param array<string, mixed> $tests
+	 * @return array
+	 * @phpstan-return array<string, mixed>
+	 */
+	public static function site_health_tests( $tests ): array {
+		$tests                                       = (array) $tests;
+		$tests['direct']['perfwhole_price_warnings'] = array(
+			'label' => __( 'Wholesale prices', 'performant-wholesale-prices-for-woocommerce' ),
+			'test'  => array( self::class, 'test_price_warnings' ),
+		);
+		// Currency switchers change the currency through this filter; WooCommerce core attaches nothing.
+		if ( has_filter( 'woocommerce_currency' ) ) {
+			$tests['direct']['perfwhole_currency'] = array(
+				'label' => __( 'Wholesale price currency', 'performant-wholesale-prices-for-woocommerce' ),
+				'test'  => array( self::class, 'test_currency' ),
+			);
+		}
+		return $tests;
+	}
+
+	/**
+	 * Site Health result: products whose prices carry a warning.
+	 *
+	 * @return array
+	 * @phpstan-return array<string, mixed>
+	 */
+	public static function test_price_warnings(): array {
+		$found   = self::products_with_warnings( 20, 500 );
+		$result  = self::result( 'perfwhole_price_warnings', 'https://performantweb.com/guides/wholesale-prices/price-warnings/' );
+		$result += array( 'description' => '' );
+		if ( array() === $found['items'] ) {
+			$result['status']      = 'good';
+			$result['label']       = __( 'Wholesale prices: no product has a price warning', 'performant-wholesale-prices-for-woocommerce' );
+			$result['description'] = '<p>' . esc_html__( 'No product has a wholesale price that does not apply as entered.', 'performant-wholesale-prices-for-woocommerce' ) . '</p>';
+			return $result;
+		}
+		$list = '';
+		foreach ( $found['items'] as $item ) {
+			$list .= '<li><a href="' . esc_url( admin_url( 'post.php?post=' . $item['id'] . '&action=edit' ) ) . '">' . esc_html( $item['name'] ) . '</a>: ' . esc_html( $item['warning'] ) . '</li>';
+		}
+		$result['status']       = 'recommended';
+		$result['label']        = __( 'Some products have wholesale prices that do not apply as entered', 'performant-wholesale-prices-for-woocommerce' );
+		$result['description']  = '<ul>' . $list . '</ul>';
+		$result['description'] .= $found['truncated'] ? '<p>' . esc_html__( 'Checked the first 500 products with wholesale prices, by ID.', 'performant-wholesale-prices-for-woocommerce' ) . '</p>' : '';
+		return $result;
+	}
+
+	/**
+	 * Site Health result: a currency switcher is active.
+	 *
+	 * @return array
+	 * @phpstan-return array<string, mixed>
+	 */
+	public static function test_currency(): array {
+		$result = self::result( 'perfwhole_currency', 'https://performantweb.com/guides/wholesale-prices/multi-currency/' );
+		/* translators: %s: currency code such as USD */
+		$text                  = sprintf( __( 'Role prices, quantity breaks and list prices are amounts in the base currency (%s) and are not converted.', 'performant-wholesale-prices-for-woocommerce' ), self::base_currency() );
+		$result['status']      = 'recommended';
+		$result['label']       = __( "Role prices are in the store's base currency", 'performant-wholesale-prices-for-woocommerce' );
+		$result['description'] = '<p>' . esc_html( $text ) . '</p>';
+		return $result;
+	}
+
+	/**
+	 * The store's own currency code, before any switcher changes it.
+	 */
+	private static function base_currency(): string {
+		$code = (string) get_option( 'woocommerce_currency', 'USD' );
+		return '' === $code ? 'USD' : $code;
+	}
+
+	/**
+	 * The parts of a Site Health result every one of ours shares.
+	 *
+	 * @param string $test  Test slug.
+	 * @param string $learn Learn more URL.
+	 * @return array
+	 * @phpstan-return array<string, mixed>
+	 */
+	private static function result( string $test, string $learn ): array {
+		return array(
+			'badge'   => array(
+				'label' => __( 'Wholesale Prices', 'performant-wholesale-prices-for-woocommerce' ),
+				'color' => 'blue',
+			),
+			'actions' => '<p><a href="' . esc_url( $learn ) . '" target="_blank" rel="noopener">' . esc_html__( 'Learn more', 'performant-wholesale-prices-for-woocommerce' ) . '</a></p>',
+			'test'    => $test,
+		);
+	}
+
+	/**
+	 * Products with a warning, by ascending ID, in batches of 100.
+	 *
+	 * @param int $max_found   Stop at this many products with a warning.
+	 * @param int $max_checked Stop after this many products checked.
+	 * @return array
+	 * @phpstan-return array{items: list<array{id: int, name: string, warning: string}>, truncated: bool}
+	 */
+	private static function products_with_warnings( int $max_found, int $max_checked ): array {
+		$items   = array();
+		$checked = 0;
+		$last    = 0;
+		$count   = 0;
+		while ( $count < $max_found && $checked < $max_checked ) {
+			$ids = self::product_ids_after( $last, min( 100, $max_checked - $checked ) );
+			if ( array() === $ids ) {
+				return array(
+					'items'     => $items,
+					'truncated' => false,
+				);
+			}
+			foreach ( $ids as $id ) {
+				$last = $id;
+				++$checked;
+				$product = wc_get_product( $id );
+				$list    = $product instanceof WC_Product ? self::for_product( $product ) : array();
+				if ( array() !== $list ) {
+					$items[] = array(
+						'id'      => $id,
+						'name'    => $product->get_name(),
+						'warning' => $list[0],
+					);
+					++$count;
+					if ( $count >= $max_found ) {
+						break;
+					}
+				}
+			}
+		}
+		return array(
+			'items'     => $items,
+			'truncated' => $count < $max_found && array() !== self::product_ids_after( $last, 1 ),
+		);
+	}
+
+	/**
+	 * IDs of products that have our price meta (a variation counts as its parent), above an ID.
+	 *
+	 * @param int $after Last ID seen.
+	 * @param int $limit How many.
+	 * @return array
+	 * @phpstan-return list<int>
+	 */
+	private static function product_ids_after( int $after, int $limit ): array {
+		global $wpdb;
+		$keys = array( Store::META_PRICES, Store::META_BREAKS, Store::META_LIST_PRICE );
+		// phpcs:disable WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare
+		$sql = $wpdb->prepare(
+			"SELECT DISTINCT IF( p.post_parent > 0, p.post_parent, p.ID ) AS pid FROM {$wpdb->postmeta} m
+			JOIN {$wpdb->posts} p ON p.ID = m.post_id
+			WHERE m.meta_key IN ( %s, %s, %s ) AND p.post_type IN ( 'product', 'product_variation' ) AND p.post_status <> 'trash'
+			AND IF( p.post_parent > 0, p.post_parent, p.ID ) > %d ORDER BY pid ASC LIMIT %d",
+			$keys[0],
+			$keys[1],
+			$keys[2],
+			$after,
+			$limit
+		);
+		$ids = $wpdb->get_col( $sql );
+		// phpcs:enable
+		return array_values( array_map( 'intval', $ids ) );
 	}
 
 	/**

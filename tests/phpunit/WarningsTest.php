@@ -147,4 +147,65 @@ class WarningsTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'from 12', $warnings[0] );
 		$this->assertStringContainsString( 'cannot be bought', $warnings[0] );
 	}
+
+	/**
+	 * A product whose Wholesale price is above its regular price.
+	 *
+	 * @param string $name Product name.
+	 */
+	private function warned( string $name = 'Widget' ): WC_Product_Simple {
+		$product = $this->simple( '100' );
+		$product->set_name( $name );
+		$product->save();
+		Store::save_prices( $product->get_id(), array( 'wholesale' => '150' ) );
+		return $product;
+	}
+
+	public function test_site_health_lists_20_lowest_ids_of_25(): void {
+		$ids = array();
+		for ( $i = 0; $i < 25; $i++ ) {
+			$ids[] = $this->warned( 'Warned ' . $i )->get_id();
+		}
+		$result = Warnings::test_price_warnings();
+		$this->assertSame( 'recommended', $result['status'] );
+		$this->assertSame( 'Some products have wholesale prices that do not apply as entered', $result['label'] );
+		$this->assertSame( 20, substr_count( $result['description'], '<a href=' ) );
+		$this->assertStringContainsString( 'post=' . $ids[19] . '&', $result['description'] );
+		$this->assertStringNotContainsString( 'post=' . $ids[20] . '&', $result['description'] );
+		$this->assertStringContainsString( 'performantweb.com/guides/wholesale-prices/price-warnings/', $result['actions'] );
+	}
+
+	public function test_site_health_good_with_no_warnings(): void {
+		$product = $this->simple( '100' );
+		Store::save_prices( $product->get_id(), array( 'wholesale' => '80' ) );
+		$this->assertSame( 'good', Warnings::test_price_warnings()['status'] );
+	}
+
+	public function test_site_health_lists_the_parent_of_a_warned_variation(): void {
+		$parent = new WC_Product_Variable();
+		$parent->set_name( 'Parent shirt' );
+		$parent->save();
+		$variation = new WC_Product_Variation();
+		$variation->set_parent_id( $parent->get_id() );
+		$variation->set_regular_price( '100' );
+		$variation->save();
+		Store::save_prices( $variation->get_id(), array( 'wholesale' => '150' ) );
+		$description = Warnings::test_price_warnings()['description'];
+		$this->assertSame( 1, substr_count( $description, '<a href=' ) );
+		$this->assertStringContainsString( 'post=' . $parent->get_id() . '&', $description );
+		$this->assertStringContainsString( 'Parent shirt', $description );
+	}
+
+	public function test_currency_test_registered_only_with_a_currency_filter(): void {
+		$this->assertArrayNotHasKey( 'perfwhole_currency', Warnings::site_health_tests( array() )['direct'] );
+		$callback = static fn() => 'EUR';
+		add_filter( 'woocommerce_currency', $callback );
+		$tests    = Warnings::site_health_tests( array() );
+		remove_filter( 'woocommerce_currency', $callback );
+		$this->assertArrayHasKey( 'perfwhole_currency', $tests['direct'] );
+		$result = Warnings::test_currency();
+		$this->assertSame( 'recommended', $result['status'] );
+		$this->assertSame( "Role prices are in the store's base currency", $result['label'] );
+		$this->assertStringContainsString( get_option( 'woocommerce_currency' ), $result['description'] );
+	}
 }
