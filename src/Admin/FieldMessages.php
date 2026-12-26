@@ -27,6 +27,14 @@ final class FieldMessages {
 	}
 
 	/**
+	 * The message for a rejected list price. The list price is one field, so it names no role.
+	 */
+	public static function list_price(): string {
+		/* translators: %d: number of decimals */
+		return sprintf( __( 'List price was not saved: enter a number of 0 or more with up to %d decimals.', 'performant-wholesale-prices-for-woocommerce' ), wc_get_price_decimals() );
+	}
+
+	/**
 	 * The reason a break table was rejected, naming the row.
 	 *
 	 * @param WP_Error $error Error from Store::parse_breaks().

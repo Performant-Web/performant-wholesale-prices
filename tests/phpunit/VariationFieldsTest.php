@@ -241,4 +241,70 @@ class VariationFieldsTest extends WP_UnitTestCase {
 		$this->save( wc_get_product( $v->get_id() ) );
 		$this->assertSame( '80', Store::prices( $v->get_id() )['wholesale'] );
 	}
+
+	/**
+	 * Post the variation list price, as the screen does: the field is always posted, blank or not.
+	 *
+	 * @param string $value Typed value.
+	 * @param bool   $nonce Whether the nonce is valid.
+	 */
+	private function post_list_price( string $value, bool $nonce = true ): void {
+		$_POST = array(
+			'security'                       => $nonce ? wp_create_nonce( 'save-variations' ) : 'bad',
+			'perfwhole_variation_list_price' => array( 0 => $value ),
+		);
+	}
+
+	public function test_a_variation_list_price_is_saved_and_the_regular_price_is_unchanged() {
+		$v = $this->variation();
+		$this->post_list_price( '120' );
+		$this->save( $v );
+
+		$this->assertSame( '120', Store::list_price( $v->get_id() ) );
+		$this->assertSame( '100', get_post_meta( $v->get_id(), '_regular_price', true ) );
+		$this->assertSame( '100', get_post_meta( $v->get_id(), '_price', true ) );
+	}
+
+	public function test_a_blank_variation_list_price_stores_nothing() {
+		$v = $this->variation();
+		$this->post_list_price( '' );
+		$this->save( $v );
+		$this->assertNull( Store::list_price( $v->get_id() ) );
+	}
+
+	public function test_a_bad_variation_list_price_is_rejected_with_the_prefix_and_the_old_value_stays() {
+		$v = $this->variation();
+		Store::save_list_price( $v->get_id(), '120' );
+		foreach ( array( '-5', 'abc', '12.345' ) as $bad ) {
+			$this->clear_errors();
+			$this->post_list_price( $bad );
+			$this->save( wc_get_product( $v->get_id() ) );
+			$this->assertStringContainsString( 'Variation #' . $v->get_id() . ': List price was not saved: enter a number of 0 or more with up to 2 decimals.', $this->errors() );
+			$this->assertSame( '120', Store::list_price( $v->get_id() ) );
+		}
+	}
+
+	public function test_the_variation_list_price_field_is_shown_with_its_stored_value() {
+		include_once WC_ABSPATH . 'includes/admin/wc-meta-box-functions.php';
+		$v = $this->variation();
+		Store::save_list_price( $v->get_id(), '120' );
+
+		ob_start();
+		VariationFields::render_variation( 0, array(), get_post( $v->get_id() ) );
+		$html = ob_get_clean();
+		$this->assertStringContainsString( 'name="perfwhole_variation_list_price[0]"', $html );
+		$this->assertStringContainsString( 'value="120"', $html );
+	}
+
+	public function test_nothing_is_saved_for_a_variation_list_price_without_capability_or_nonce() {
+		$v = $this->variation();
+		$this->post_list_price( '120', false );
+		$this->save( $v );
+		$this->assertNull( Store::list_price( $v->get_id() ) );
+
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'customer' ) ) );
+		$this->post_list_price( '120' );
+		$this->save( $v );
+		$this->assertNull( Store::list_price( $v->get_id() ) );
+	}
 }

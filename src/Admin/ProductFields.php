@@ -75,7 +75,31 @@ final class ProductFields {
 				)
 			);
 		}
+		if ( array() !== $roles ) {
+			self::render_list_price( 'perfwhole_list_price', 'perfwhole_list_price', $id ? ( Store::list_price( $id ) ?? '' ) : '' );
+		}
 		echo '</div>';
+	}
+
+	/**
+	 * Print the one list price field. It is shown once, not per role: it is the suggested retail price.
+	 *
+	 * @param string $id     Input id.
+	 * @param string $name   Input name.
+	 * @param string $stored Stored list price, or '' when none.
+	 */
+	public static function render_list_price( string $id, string $name, string $stored ): void {
+		woocommerce_wp_text_input(
+			array(
+				'id'          => $id,
+				'name'        => $name,
+				/* translators: %s: currency symbol */
+				'label'       => sprintf( __( 'List price (%s)', 'performant-wholesale-prices-for-woocommerce' ), get_woocommerce_currency_symbol() ),
+				'value'       => '' === $stored ? '' : wc_format_localized_price( $stored ),
+				'description' => __( 'Shown to dealers as the suggested retail price. Leave blank to use the regular price.', 'performant-wholesale-prices-for-woocommerce' ),
+				'desc_tip'    => false,
+			)
+		);
 	}
 
 	/**
@@ -162,6 +186,31 @@ final class ProductFields {
 		}
 		self::set_meta( $product, Store::META_PRICES, $prices );
 		self::set_meta( $product, Store::META_BREAKS, $breaks );
+		if ( isset( $_POST['perfwhole_list_price'] ) && is_scalar( $_POST['perfwhole_list_price'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing -- verified in may_save().
+			self::apply_list_price( $product, sanitize_text_field( wp_unslash( (string) $_POST['perfwhole_list_price'] ) ) ); // phpcs:ignore WordPress.Security.NonceVerification.Missing -- verified in may_save().
+		}
+	}
+
+	/**
+	 * Validate and apply the list price; blank deletes it, a rejected value keeps the old one and queues a message.
+	 *
+	 * The value goes through the product object, as the role prices do, so it is saved with the product.
+	 *
+	 * @param WC_Product $product Product or variation being saved.
+	 * @param string     $raw     Posted value.
+	 * @param string     $prefix  Text put before a message.
+	 */
+	public static function apply_list_price( WC_Product $product, string $raw, string $prefix = '' ): void {
+		$clean = Store::parse_amount( $raw );
+		if ( is_wp_error( $clean ) ) {
+			WC_Admin_Meta_Boxes::add_error( $prefix . FieldMessages::list_price() );
+			return;
+		}
+		if ( '' === $clean ) {
+			$product->delete_meta_data( Store::META_LIST_PRICE );
+			return;
+		}
+		$product->update_meta_data( Store::META_LIST_PRICE, $clean );
 	}
 
 	/**
