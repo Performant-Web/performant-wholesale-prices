@@ -59,6 +59,8 @@ final class Display {
 		foreach ( array( 'woocommerce_product_get_price', 'woocommerce_product_variation_get_price', 'woocommerce_product_get_sale_price', 'woocommerce_product_variation_get_sale_price' ) as $hook ) {
 			add_filter( $hook, array( self::class, 'filter_price' ), 10, 2 );
 		}
+		add_filter( 'woocommerce_product_get_regular_price', array( self::class, 'filter_regular_price' ), 10, 2 );
+		add_filter( 'woocommerce_product_variation_get_regular_price', array( self::class, 'filter_regular_price' ), 10, 2 );
 		add_filter( 'woocommerce_product_is_on_sale', array( self::class, 'filter_on_sale' ), 10, 2 );
 		foreach ( array( 'price', 'sale_price', 'regular_price' ) as $field ) {
 			add_filter( 'woocommerce_variation_prices_' . $field, array( self::class, 'filter_variation_price' ), 10, 2 );
@@ -114,6 +116,19 @@ final class Display {
 	 * @return mixed
 	 */
 	public static function filter_price( $value, $product ) {
+		$result = self::winner( $product );
+		return null === $result ? $value : $result->price;
+	}
+
+	/**
+	 * The regular price a dealer sees is their own price, so WooCommerce never strikes through a list price (SPEC §7).
+	 * View context only: the stored _regular_price is never changed.
+	 *
+	 * @param mixed $value   The store's value.
+	 * @param mixed $product Product.
+	 * @return mixed
+	 */
+	public static function filter_regular_price( $value, $product ) {
 		$result = self::winner( $product );
 		return null === $result ? $value : $result->price;
 	}
