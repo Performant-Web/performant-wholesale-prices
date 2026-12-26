@@ -41,7 +41,7 @@ final class BreakTable {
 				// No variation data on page load, so add_variation_table() has not run; get_variation's AJAX call applies it.
 				self::enqueue();
 			}
-			echo '<div class="perfwhole-margin-slot"></div><div class="perfwhole-breaks-slot"></div>';
+			echo '<div class="perfwhole-breaks-slot"></div>';
 			return;
 		}
 		if ( $product->is_type( 'simple' ) ) {
@@ -51,7 +51,8 @@ final class BreakTable {
 	}
 
 	/**
-	 * Put the variation's table in its data, for a viewer with a dealer role only.
+	 * Put the variation's table in its data, and its margin lines in the price, for a viewer with a dealer role only.
+	 * WooCommerce's variation script shows the price HTML, so the margin lines need no script of their own.
 	 *
 	 * @param mixed $data      Variation data.
 	 * @param mixed $product   Variable product.
@@ -63,13 +64,12 @@ final class BreakTable {
 		if ( array() === $roles || ! is_array( $data ) || ! $variation instanceof WC_Product ) {
 			return $data;
 		}
-		$rows   = self::rows( $variation, $roles );
-		$margin = self::margin_lines( $variation, $roles );
-		if ( count( $rows ) >= 2 || '' !== $margin ) {
+		$rows = self::rows( $variation, $roles );
+		if ( count( $rows ) >= 2 ) {
 			self::enqueue();
 		}
 		$data['perfwhole_breaks'] = self::render( $variation, $rows );
-		$data['perfwhole_margin'] = $margin;
+		$data['price_html']       = ( $data['price_html'] ?? '' ) . self::margin_lines( $variation, $roles );
 		return $data;
 	}
 
