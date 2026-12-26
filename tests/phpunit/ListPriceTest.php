@@ -1,0 +1,142 @@
+<?php
+/**
+ * The list price and margin lines for dealers, and never for anyone else (SPEC F10, Must never 5).
+ *
+ * @package Performant\WholesalePrices
+ */
+
+namespace Performant\WholesalePrices\Tests;
+
+use Performant\WholesalePrices\Prices\Store;
+use Performant\WholesalePrices\Roles\RoleList;
+use Performant\WholesalePrices\Storefront\BreakTable;
+use WC_Product_Simple;
+use WC_Product_Variable;
+use WC_Product_Variation;
+use WP_REST_Request;
+use WP_UnitTestCase;
+
+/**
+ * Regular 100, Wholesale 80, list 120.
+ */
+class ListPriceTest extends WP_UnitTestCase {
+
+	public function set_up() {
+		parent::set_up();
+		wp_dequeue_script( 'perfwhole-break-table' );
+		add_role( 'wholesale', 'Wholesale' );
+		add_role( 'contractor', 'Contractor' );
+		update_option( RoleList::OPTION, array( 'wholesale' ) );
+		BreakTable::register();
+	}
+
+	public function tear_down() {
+		wp_set_current_user( 0 );
+		delete_option( RoleList::OPTION );
+		remove_role( 'wholesale' );
+		remove_role( 'contractor' );
+		remove_filter( 'woocommerce_available_variation', array( BreakTable::class, 'add_variation_table' ), 10 );
+		remove_action( 'woocommerce_before_add_to_cart_form', array( BreakTable::class, 'print_table' ) );
+		parent::tear_down();
+	}
+
+	private function simple( ?string $retail, string $wholesale = '80' ): WC_Product_Simple {
+		$product = new WC_Product_Simple();
+		$product->set_status( 'publish' );
+		$product->set_regular_price( '100' );
+		$product->save();
+		Store::save_prices( $product->get_id(), array( 'wholesale' => $wholesale ) );
+		Store::save_list_price( $product->get_id(), $retail );
+		return $product;
+	}
+
+	private function page( $product, string $role ): string {
+		$GLOBALS['product'] = $product; // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound
+		if ( '' !== $role ) {
+			wp_set_current_user( self::factory()->user->create( array( 'role' => $role ) ) );
+		}
+		ob_start();
+		BreakTable::print_table();
+		return ob_get_clean();
+	}
+
+	public function test_dealer_sees_list_price_price_and_margin() {
+		$html = $this->page( $this->simple( '120' ), 'wholesale' );
+		$this->assertStringContainsString( 'Suggested retail price', $html );
+		$this->assertStringContainsString( '120.00', $html );
+		$this->assertStringContainsString( 'Your price', $html );
+		$this->assertStringContainsString( '80.00', $html );
+		$this->assertStringContainsString( 'Your margin', $html );
+		$this->assertMatchesRegularExpression( '/40\.00<\/span>.*\(33%\)/s', $html );
+	}
+
+	public function test_blank_list_price_uses_the_regular_price() {
+		$html = $this->page( $this->simple( null ), 'wholesale' );
+		$this->assertMatchesRegularExpression( '/20\.00<\/span>.*\(20%\)/s', $html );
+	}
+
+	public function test_list_price_below_the_dealer_price_has_no_margin_line() {
+		$html = $this->page( $this->simple( '75' ), 'wholesale' );
+		$this->assertStringContainsString( 'Suggested retail price', $html );
+		$this->assertStringContainsString( 'Your price', $html );
+		$this->assertStringNotContainsString( 'Your margin', $html );
+	}
+
+	public function test_break_table_gains_a_margin_column() {
+		$product = $this->simple( '120' );
+		Store::save_breaks(
+			$product->get_id(),
+			array(
+				'wholesale' => array(
+					array(
+						'qty'   => 12,
+						'price' => '72',
+					),
+				),
+			)
+		);
+		$html = $this->page( $product, 'wholesale' );
+		$this->assertMatchesRegularExpression( '/From 12<\/td>.*48\.00<\/span>.*\(40%\)/s', $html );
+	}
+
+	public function test_visitor_and_other_roles_get_nothing_and_no_was_markup() {
+		$product = $this->simple( '120' );
+		$this->assertSame( '', $this->page( $product, '' ) );
+		$this->assertSame( '', $this->page( $product, 'contractor' ) );
+		$html = $this->page( $product, 'wholesale' );
+		$this->assertStringNotContainsString( 'Was', $html );
+		$this->assertStringNotContainsString( '<del', $html );
+		$this->assertStringNotContainsString( '<s>', $html );
+	}
+
+	public function test_list_price_is_not_in_the_store_api_or_rest_for_customers() {
+		$product = $this->simple( '120' );
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'customer' ) ) );
+		foreach ( array( '/wc/store/v1/products/', '/wc/v3/products/' ) as $route ) {
+			$response = rest_do_request( new WP_REST_Request( 'GET', $route . $product->get_id() ) );
+			$body     = (string) wp_json_encode( rest_get_server()->response_to_data( $response, false ) );
+			$this->assertStringNotContainsString( '_perfwhole_list_price', $body );
+			$this->assertStringNotContainsString( '"120', $body );
+		}
+	}
+
+	public function test_variation_uses_the_parent_list_price_and_carries_margin_data() {
+		$parent = new WC_Product_Variable();
+		$parent->set_status( 'publish' );
+		$parent->save();
+		Store::save_list_price( $parent->get_id(), '120' );
+		$variation = new WC_Product_Variation();
+		$variation->set_parent_id( $parent->get_id() );
+		$variation->set_regular_price( '100' );
+		$variation->set_status( 'publish' );
+		$variation->save();
+		Store::save_prices( $variation->get_id(), array( 'wholesale' => '80' ) );
+		WC_Product_Variable::sync( $parent->get_id() );
+
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'wholesale' ) ) );
+		$data = BreakTable::add_variation_table( array(), wc_get_product( $parent->get_id() ), $variation );
+		$this->assertArrayHasKey( 'perfwhole_margin', $data );
+		$this->assertStringContainsString( '120.00', $data['perfwhole_margin'] );
+		$this->assertMatchesRegularExpression( '/40\.00<\/span>.*\(33%\)/s', $data['perfwhole_margin'] );
+	}
+}
