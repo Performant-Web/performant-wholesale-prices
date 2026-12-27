@@ -383,7 +383,7 @@ Edge cases to test: a user with two dealer roles (lowest price wins); a role un-
 3. Whether a break counts per cart line or across lines of the same product (F4 says per line). The developer checks how the block cart merges identical items and records the result.
 4. Whether to hide the price filter widget and "sort by price" when prices are hidden. The developer decides how the lookup table is read and records it.
 5. Where the "Keep data on uninstall" box lives. Resolved (#63, provisional): on the settings screen, WooCommerce → Wholesale Prices.
-6. Which page-cache plugins' headers are respected (`DONOTCACHEPAGE` and `Cache-Control`); the readme lists those tested. The developer lists them.
+6. Which page-cache plugins' headers are respected (`DONOTCACHEPAGE` and `Cache-Control`); the readme lists those tested. Resolved (#123): dealer pages send `Cache-Control: private, no-store, max-age=0` and define `DONOTCACHEPAGE`; the readme lists what was tested (the CI page-cache fixture) and names no plugin not tested.
 
 ## 16. Sources
 
