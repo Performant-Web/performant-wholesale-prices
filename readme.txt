@@ -30,6 +30,12 @@ Example: regular price 100, sale price 85, Wholesale price 80, Wholesale break f
 
 Simple and variable products, and their variations, get role prices. Grouped products are priced through their simple children. Bundles, subscriptions and other product types keep their own prices.
 
+= Page caching =
+
+A dealer's front-end page is sent with the header `Cache-Control: private, no-store, max-age=0` and the `DONOTCACHEPAGE` constant is defined, so a page cache that respects either one does not store it. A visitor's page never holds a dealer price, because it is never built with one.
+
+What was tested: a page cache that keys pages by URL and ignores cookies, so it would serve a stored page to anyone. A visitor who opens a product page after a dealer has loaded it sees the visitor's price. No third-party cache plugin was tested, so none is named here. A cache that ignores both signals and serves stored pages to logged-in users is not supported.
+
 == Changelog ==
 
 = 0.1.0 =
