@@ -62,9 +62,10 @@ final class Display {
 		add_filter( 'woocommerce_product_get_regular_price', array( self::class, 'filter_regular_price' ), 10, 2 );
 		add_filter( 'woocommerce_product_variation_get_regular_price', array( self::class, 'filter_regular_price' ), 10, 2 );
 		add_filter( 'woocommerce_product_is_on_sale', array( self::class, 'filter_on_sale' ), 10, 2 );
-		foreach ( array( 'price', 'sale_price', 'regular_price' ) as $field ) {
+		foreach ( array( 'price', 'sale_price' ) as $field ) {
 			add_filter( 'woocommerce_variation_prices_' . $field, array( self::class, 'filter_variation_price' ), 10, 2 );
 		}
+		add_filter( 'woocommerce_variation_prices_regular_price', array( self::class, 'filter_variation_regular_price' ), 10, 2 );
 		add_filter( 'woocommerce_get_variation_prices_hash', array( self::class, 'filter_prices_hash' ) );
 	}
 
@@ -78,6 +79,17 @@ final class Display {
 	public static function filter_variation_price( $value, $variation ) {
 		$result = self::winner( $variation );
 		return null === $result ? $value : $result->price;
+	}
+
+	/**
+	 * Inside WooCommerce's variation-prices cache: the regular price is what the dealer pays, never a list price to strike.
+	 *
+	 * @param mixed $value     The store's value.
+	 * @param mixed $variation Variation.
+	 * @return mixed
+	 */
+	public static function filter_variation_regular_price( $value, $variation ) {
+		return self::filter_regular_price( $value, $variation );
 	}
 
 	/**
@@ -129,7 +141,7 @@ final class Display {
 	 * @return mixed
 	 */
 	public static function filter_regular_price( $value, $product ) {
-		$result = self::winner( $product );
+		$result = self::dealer_result( $product );
 		return null === $result ? $value : $result->price;
 	}
 
@@ -141,7 +153,7 @@ final class Display {
 	 * @return mixed
 	 */
 	public static function filter_on_sale( $on_sale, $product ) {
-		return null === self::winner( $product ) ? $on_sale : false;
+		return null === self::dealer_result( $product ) ? $on_sale : false;
 	}
 
 	/**
@@ -150,18 +162,25 @@ final class Display {
 	 * @param mixed $product Product.
 	 */
 	private static function winner( $product ): ?Result {
-		if ( ! $product instanceof WC_Product || self::excluded() ) {
+		$result = self::dealer_result( $product );
+		return null === $result || 'store' === $result->source ? null : $result;
+	}
+
+	/**
+	 * What a dealer pays for this simple product or variation, whoever sets it (role, break, the store's sale or the cap);
+	 * null for a visitor, a customer of no dealer role, excluded requests, cart-priced and other product types.
+	 *
+	 * @param mixed $product Product.
+	 */
+	private static function dealer_result( $product ): ?Result {
+		if ( ! $product instanceof WC_Product || self::excluded() || ! $product->is_type( array( 'simple', 'variation' ) ) ) {
 			return null;
 		}
 		if ( null !== self::$skipped && self::$skipped->contains( $product ) ) {
 			return null;
 		}
 		$roles = self::viewer_roles();
-		if ( array() === $roles ) {
-			return null;
-		}
-		$result = Resolver::resolve( $product, $roles, 1 );
-		return 'store' === $result->source ? null : $result;
+		return array() === $roles ? null : Resolver::resolve( $product, $roles, 1 );
 	}
 
 	/**

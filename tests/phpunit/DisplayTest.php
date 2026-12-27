@@ -86,6 +86,44 @@ class DisplayTest extends WP_UnitTestCase {
 		$this->assertEquals( 100, $view->get_regular_price( 'edit' ) );
 	}
 
+	/**
+	 * A simple product with its own sale and Wholesale price.
+	 *
+	 * @param string $sale      Sale price.
+	 * @param string $wholesale Wholesale price.
+	 */
+	private function sale_product( string $sale, string $wholesale ): int {
+		$product = $this->product();
+		$product->set_sale_price( $sale );
+		$product->save();
+		Store::save_prices( $product->get_id(), array( 'wholesale' => $wholesale ) );
+		return $product->get_id();
+	}
+
+	public function test_dealer_sees_no_strike_through_when_the_store_sale_is_lower() {
+		$id = $this->sale_product( '70', '80' );
+		$this->login( 'wholesale' );
+		$view = wc_get_product( $id );
+		$html = $view->get_price_html();
+		$this->assertEquals( 70, $view->get_price() );
+		$this->assertStringContainsString( '70', $html );
+		$this->assertStringNotContainsString( '<del', $html );
+		$this->assertStringNotContainsString( '100', $html );
+	}
+
+	public function test_dealer_sees_no_strike_through_when_the_cap_applies() {
+		$id = $this->sale_product( '85', '120' );
+		$this->login( 'wholesale' );
+		$view = wc_get_product( $id );
+		$html = $view->get_price_html();
+		$this->assertEquals( 85, $view->get_price() );
+		$this->assertStringNotContainsString( '<del', $html );
+		$this->assertStringNotContainsString( '100', $html );
+		wp_set_current_user( 0 );
+		$this->assertStringContainsString( '<del', wc_get_product( $id )->get_price_html() );
+		$this->assertStringContainsString( '100', wc_get_product( $id )->get_price_html() );
+	}
+
 	public function test_edit_context_is_untouched() {
 		$id = $this->product()->get_id();
 		$this->login( 'wholesale' );

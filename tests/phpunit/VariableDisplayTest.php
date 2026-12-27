@@ -167,6 +167,19 @@ class VariableDisplayTest extends WP_UnitTestCase {
 		$this->assertEquals( 100, $data[0]['display_regular_price'] );
 	}
 
+	public function test_dealer_variation_on_sale_shows_no_list_price() {
+		$variation = wc_get_product( $this->variations[0] );
+		$variation->set_sale_price( '70' );
+		$variation->save();
+		$this->login( 'wholesale' );
+		$data = json_decode( $this->variation_json(), true );
+		$this->assertEquals( 70, $data[0]['display_price'] );
+		$this->assertEquals( $data[0]['display_price'], $data[0]['display_regular_price'] );
+		wp_set_current_user( 0 );
+		$data = json_decode( $this->variation_json(), true );
+		$this->assertEquals( 100, $data[0]['display_regular_price'] );
+	}
+
 	public function test_no_cross_role_reuse_of_the_variation_prices_cache() {
 		$this->login( 'wholesale' );
 		wp_cache_flush();
