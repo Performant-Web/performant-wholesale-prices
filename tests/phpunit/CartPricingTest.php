@@ -189,6 +189,21 @@ class CartPricingTest extends WP_UnitTestCase {
 		$this->assertSame( 0, count( WC()->cart->get_cart() ) );
 	}
 
+	public function test_dealer_with_an_empty_cart_logs_out_cleanly() {
+		$this->dealer();
+		$this->assertTrue( WC()->cart->is_empty() );
+		WC()->session->set( 'cart', WC()->cart->get_cart_for_session() );
+		WC()->session->save_data();
+		wc_clear_notices();
+
+		wp_logout();
+		WC()->session->init();
+		WC()->cart->get_cart_from_session();
+
+		$this->assertSame( 0, count( WC()->cart->get_cart() ) );
+		$this->assertEmpty( wc_get_notices() );
+	}
+
 	public function test_real_login_prices_a_stored_cart_for_the_dealer() {
 		$id = self::factory()->user->create(
 			array(

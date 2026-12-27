@@ -32,6 +32,36 @@ final class Api {
 		// After the route's callback, so it also holds for internal dispatches, not only served requests.
 		add_filter( 'rest_request_after_callbacks', array( self::class, 'store_api_response' ), 9999, 3 );
 		add_action( 'woocommerce_store_api_validate_add_to_cart', array( self::class, 'validate_add' ), 1 );
+		// Before the checkout route runs, so a cart filled before the setting changed is never ordered.
+		add_filter( 'rest_request_before_callbacks', array( self::class, 'drop_hidden_checkout_items' ), 9999, 3 );
+	}
+
+	/**
+	 * Remove the hidden products from the cart of a visitor who may not see prices, before a Store API checkout.
+	 *
+	 * @param mixed $response Response, or null before the route runs.
+	 * @param mixed $handler  Route handler (unused).
+	 * @param mixed $request  Request.
+	 * @return mixed
+	 */
+	public static function drop_hidden_checkout_items( $response, $handler = null, $request = null ) {
+		unset( $handler );
+		if ( ! $request instanceof \WP_REST_Request || 'POST' !== $request->get_method() || Gate::can_see_prices() ) {
+			return $response;
+		}
+		if ( 1 !== preg_match( '#^/wc/store(/v\d+)?/checkout$#', untrailingslashit( $request->get_route() ) ) ) {
+			return $response;
+		}
+		if ( ! function_exists( 'WC' ) || ! WC()->cart ) {
+			return $response;
+		}
+		foreach ( WC()->cart->get_cart() as $key => $item ) {
+			$product = $item['data'] ?? null;
+			if ( $product instanceof \WC_Product && false === Storefront::purchasable( true, $product ) ) {
+				WC()->cart->remove_cart_item( $key );
+			}
+		}
+		return $response;
 	}
 
 	/**
