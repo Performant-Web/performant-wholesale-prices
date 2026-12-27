@@ -210,6 +210,7 @@ Terms. A **dealer role** is a role the owner listed in settings. A **role price*
     - [ ] Given a list price at or below the dealer's price, then the margin line is not shown, and the editor warns the owner.
     - [ ] Given any user, then the label "Was" and a strike-through are never used for the list price.
     - [ ] Given a visitor or a user who is not a dealer, then the list price is not shown anywhere in the page, the Store API or the REST responses (the list price is not public in v0.1).
+    - [ ] Given a customer of a dealer role with no role price or break on a product, then the page shows the store's price and no suggested retail price, price or margin lines (#100, #113).
     - [ ] Given a break applies (12 for 72), then the margin line follows the unit price for the quantity chosen.
 11. **F11: Price check.** WooCommerce → Wholesale price check: search a product (and pick a variation), pick a role or "Visitor", enter a quantity. The screen shows the result and the steps.
     - [ ] Given Wholesale and quantity 12 for the example in F5, then the screen shows: store price 85 (regular 100, sale 85), role price 80, break 72, result 72, displayed price with the store's tax setting, and a line for each rule that applied or was ignored.

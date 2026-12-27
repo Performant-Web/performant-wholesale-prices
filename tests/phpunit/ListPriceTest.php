@@ -109,6 +109,30 @@ class ListPriceTest extends WP_UnitTestCase {
 		$this->assertStringNotContainsString( '<s>', $html );
 	}
 
+	public function test_listed_dealer_role_with_no_price_of_its_own_sees_the_store_price_and_no_lines() {
+		update_option( RoleList::OPTION, array( 'wholesale', 'contractor' ) );
+		$product = $this->simple( '120' );
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'contractor' ) ) );
+		$GLOBALS['post'] = get_post( $product->get_id() ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride
+		setup_postdata( $GLOBALS['post'] );
+		ob_start();
+		do_action( 'woocommerce_single_product_summary' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound
+		$html = $this->page( $product, '' ) . ob_get_clean();
+		wp_reset_postdata();
+		$this->assertStringContainsString( '100.00', $html, 'the page shows the store price' );
+		$this->assertStringNotContainsString( '120', $html );
+		$this->assertStringNotContainsString( 'Suggested retail price', $html );
+		$this->assertStringNotContainsString( 'Your price', $html );
+		$this->assertStringNotContainsString( 'Your margin', $html );
+		$this->assertSame( '', BreakTable::margin_lines( $product, array( 'contractor' ) ) );
+		$this->assertSame( '100', wc_get_product( $product->get_id() )->get_price() );
+
+		$html = $this->page( $product, 'wholesale' );
+		$this->assertStringContainsString( 'Suggested retail price', $html );
+		$this->assertStringContainsString( 'Your price', $html );
+		$this->assertStringContainsString( 'Your margin', $html );
+	}
+
 	public function test_list_price_is_not_in_the_store_api_or_rest_for_customers() {
 		$product = $this->simple( '120' );
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'customer' ) ) );
