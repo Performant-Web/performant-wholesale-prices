@@ -58,4 +58,5 @@ What was tested: a page cache that keys pages by URL and ignores cookies, so it 
 * Uninstall: deleting the plugin removes its settings, role prices, breaks, list prices and cached price ranges, on every site of a network; tick "Keep data on uninstall" on WooCommerce → Wholesale Prices to keep them. Products, orders, the store's prices and the Dealer role are never removed.
 * Tools → Site Health: a test lists up to 20 products with a price warning, each with a link, and a second test warns when a currency switcher is active, because role prices are in the base currency.
 * Dealers never see a list price struck through: on the product page and in a variable product's variation data, their own price is the regular price, so no "Was" price is shown.
+* A visitor's Store API checkout when prices are hidden is refused, and the hidden products are removed from their cart first, so a cart made before the setting changed is never ordered.
 * Settings screen: a "How prices combine" section with the rules, the worked example and the product types that get role prices; the readme says the same.
