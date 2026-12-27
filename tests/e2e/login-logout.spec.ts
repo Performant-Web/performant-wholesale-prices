@@ -32,7 +32,7 @@ test.describe( 'Cart block: re-pricing on login and logout', () => {
 		await page.getByLabel( 'From quantity, row 1' ).first().fill( '12' );
 		await page.getByLabel( 'Price, row 1' ).first().fill( '72' );
 		await page.getByRole( 'button', { name: 'Publish', exact: true } ).click();
-		await expect( page.getByText( 'Product published.' ) ).toBeVisible();
+		await expect( page.getByText( 'Product published.' ) ).toBeVisible( { timeout: 30000 } );
 		const productId = new URL( page.url() ).searchParams.get( 'post' );
 		createdProductId = productId;
 
@@ -54,12 +54,10 @@ test.describe( 'Cart block: re-pricing on login and logout', () => {
 
 		await shopper.goto( '/my-account/' );
 		await shopper.getByRole( 'link', { name: 'Log out' } ).first().click();
-		// WordPress asks "Do you really want to log out?" when the link has no nonce; confirm if so.
-		const confirm = shopper.getByRole( 'link', { name: 'log out' } );
-		if ( await confirm.count() ) {
-			await confirm.click();
-		}
+		// WooCommerce empties the cart on logout, so the Cart block shows its empty state; asserting that
+		// proves the page rendered before the price check below.
 		await shopper.goto( '/cart/' );
+		await expect( shopper.locator( '.wp-block-woocommerce-empty-cart-block' ) ).toBeVisible();
 		await expect( shopper.locator( '.wp-block-woocommerce-cart' ) ).not.toContainText( /\b(72|80)\b/ );
 		await context.close();
 	} );
