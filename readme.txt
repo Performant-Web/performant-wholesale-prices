@@ -42,6 +42,7 @@ What was tested: a page cache that keys pages by URL and ignores cookies, so it 
 * In development.
 * A dealer never sees a struck-through list price, even when the store's own sale is lower than their price; the role-price warning on the product screen reads the stored regular price.
 * The mini-cart shows a dealer's break price for each line's quantity, the same as the cart.
+* Uninstall removes the plugin's options, role prices, quantity breaks, list prices and cached price ranges (unless "Keep data" is ticked); products, orders and the Dealer role are kept.
 * Plugin does nothing and shows a notice on the Plugins screen when WooCommerce is missing or older than 11.2; activation stores nothing.
 * Settings screen under WooCommerce → Wholesale Prices: choose which roles are dealer roles, or add one Dealer role with a button.
 * Product screen: a price and up to 10 quantity breaks for each dealer role on simple and variable products, with a message for each value that is not saved.

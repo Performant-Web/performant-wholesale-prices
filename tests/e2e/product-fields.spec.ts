@@ -1,12 +1,22 @@
 import { test, expect } from '@wordpress/e2e-test-utils-playwright';
+import { wpCli } from './utils/debug-log';
+
+// Each run starts from no Dealer role and no listed roles (as settings.spec.ts does): the fields appear
+// only for a listed role, and the Add a Dealer role button lists it.
+function resetRoles(): void {
+	wpCli( 'role delete perfwhole_dealer' );
+	wpCli( 'option delete perfwhole_roles' );
+}
 
 test.describe( 'Product fields: role price and breaks', () => {
+	test.beforeEach( resetRoles );
+	test.afterEach( resetRoles );
+
 	test( 'save a price and a break, reload, then a bad price shows a message', async ( { admin, page, requestUtils } ) => {
 		await requestUtils.activatePlugin( 'performant-wholesale-prices-for-woocommerce' ).catch( () => {} );
 		await admin.visitAdminPage( 'admin.php', 'page=perfwhole-settings' );
-		if ( ! ( await page.getByLabel( 'Dealer', { exact: true } ).count() ) ) {
-			await page.getByRole( 'button', { name: 'Add a Dealer role' } ).click();
-		}
+		await page.getByRole( 'button', { name: 'Add a Dealer role' } ).click();
+		await expect( page.getByText( 'The Dealer role was added and ticked.' ) ).toBeVisible();
 
 		await admin.visitAdminPage( 'post-new.php', 'post_type=product' );
 		await page.getByLabel( 'Product name' ).fill( 'Fields spec product' );
