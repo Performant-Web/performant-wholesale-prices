@@ -115,3 +115,22 @@ export function securityProbe( action: 'on' | 'off' ): void {
 			: 'rm -f wp-content/mu-plugins/perfwhole-security-probe.php'
 	);
 }
+
+const PAGE_CACHE_DIR = 'wp-content/uploads/perfwhole-page-cache';
+
+/**
+ * Test-only page cache that ignores cookies (tests/e2e/fixtures/page-cache.php, F13): `on` copies it into
+ * the tests site's mu-plugins with an empty cache, `off` removes it and its stored pages.
+ */
+export function pageCache( action: 'on' | 'off' ): void {
+	testsCli(
+		action === 'on'
+			? `mkdir -p wp-content/mu-plugins && cp wp-content/plugins/performant-wholesale-prices-for-woocommerce/tests/e2e/fixtures/page-cache.php wp-content/mu-plugins/perfwhole-page-cache.php && rm -rf ${ PAGE_CACHE_DIR }`
+			: `rm -f wp-content/mu-plugins/perfwhole-page-cache.php && rm -rf ${ PAGE_CACHE_DIR }`
+	);
+}
+
+/** The names of the pages the test cache holds (md5 of the request URI, then `.html`). */
+export function pageCacheFiles(): string[] {
+	return testsCli( `ls ${ PAGE_CACHE_DIR } 2>/dev/null || true` ).split( '\n' ).filter( ( name ) => name.trim() );
+}
