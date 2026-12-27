@@ -34,6 +34,7 @@ Simple and variable products, and their variations, get role prices. Grouped pro
 
 = 0.1.0 =
 * In development.
+* The mini-cart shows a dealer's break price for each line's quantity, the same as the cart.
 * Plugin does nothing and shows a notice on the Plugins screen when WooCommerce is missing or older than 11.2; activation stores nothing.
 * Settings screen under WooCommerce → Wholesale Prices: choose which roles are dealer roles, or add one Dealer role with a button.
 * Product screen: a price and up to 10 quantity breaks for each dealer role on simple and variable products, with a message for each value that is not saved.
