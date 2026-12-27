@@ -127,6 +127,53 @@ class CouponsTest extends WP_UnitTestCase {
 		$this->assertGreaterThan( 0, wc_notice_count( 'error' ) );
 	}
 
+	public function test_exclude_sale_items_coupon_is_refused_for_a_dealers_sale_line() {
+		$this->product->set_sale_price( '85' );
+		$this->product->save();
+		$coupon = new WC_Coupon( 'TEN' );
+		$coupon->set_exclude_sale_items( true );
+		$coupon->save();
+		$this->dealer();
+		WC()->cart->add_to_cart( $this->product->get_id(), 1 );
+		$this->assertFalse( WC()->cart->apply_coupon( 'TEN' ) );
+		$this->assertSame( array(), WC()->cart->get_applied_coupons() );
+	}
+
+	/**
+	 * Regular 100, sale 85, wholesale 80; a coupon needing 82 of spend (SPEC F7, §12).
+	 */
+	private function set_up_minimum_spend(): void {
+		$this->product->set_sale_price( '85' );
+		$this->product->save();
+		$coupon = new WC_Coupon( 'TEN' );
+		$coupon->set_minimum_amount( '82' );
+		$coupon->save();
+		DealerSwitch::register();
+	}
+
+	public function test_minimum_spend_is_judged_on_the_visitor_price() {
+		$this->set_up_minimum_spend();
+		WC()->cart->add_to_cart( $this->product->get_id(), 1 );
+		$this->assertTrue( WC()->cart->apply_coupon( 'TEN' ) );
+	}
+
+	public function test_minimum_spend_refuses_a_dealer_below_it_with_woocommerces_message() {
+		$this->set_up_minimum_spend();
+		$this->dealer();
+		WC()->cart->add_to_cart( $this->product->get_id(), 1 );
+		$this->assertFalse( WC()->cart->apply_coupon( 'TEN' ) );
+		$notices = wp_strip_all_tags( implode( ' ', wp_list_pluck( wc_get_notices( 'error' ), 'notice' ) ) );
+		$this->assertStringContainsString( 'minimum spend', $notices );
+		$this->assertStringNotContainsString( self::MESSAGE, $notices );
+	}
+
+	public function test_minimum_spend_applies_to_a_dealer_at_or_above_it() {
+		$this->set_up_minimum_spend();
+		$this->dealer();
+		WC()->cart->add_to_cart( $this->product->get_id(), 2 );
+		$this->assertTrue( WC()->cart->apply_coupon( 'TEN' ) );
+	}
+
 	public function test_filter_not_registered_when_on() {
 		update_option( DealerSwitch::OPTION, 'yes' );
 		DealerSwitch::register();

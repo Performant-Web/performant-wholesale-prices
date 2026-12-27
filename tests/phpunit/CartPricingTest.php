@@ -185,9 +185,23 @@ class CartPricingTest extends WP_UnitTestCase {
 		wp_logout();
 		WC()->session->init();
 		WC()->cart->get_cart_from_session();
-		foreach ( $this->unit_prices() as $price ) {
-			$this->assertNotContains( $price, array( 72.0, 80.0 ) );
-		}
+		// Measured on WooCommerce 11.4.1 (#78): logout empties the cart, so the line is gone, not repriced.
+		$this->assertSame( 0, count( WC()->cart->get_cart() ) );
+	}
+
+	public function test_dealer_with_an_empty_cart_logs_out_cleanly() {
+		$this->dealer();
+		$this->assertTrue( WC()->cart->is_empty() );
+		WC()->session->set( 'cart', WC()->cart->get_cart_for_session() );
+		WC()->session->save_data();
+		wc_clear_notices();
+
+		wp_logout();
+		WC()->session->init();
+		WC()->cart->get_cart_from_session();
+
+		$this->assertSame( 0, count( WC()->cart->get_cart() ) );
+		$this->assertEmpty( wc_get_notices() );
 	}
 
 	public function test_real_login_prices_a_stored_cart_for_the_dealer() {

@@ -8,6 +8,7 @@
 namespace Performant\WholesalePrices\Tests;
 
 use Performant\WholesalePrices\Admin\Warnings;
+use Performant\WholesalePrices\Prices\Display;
 use Performant\WholesalePrices\Prices\Store;
 use WC_Product_Simple;
 use WC_Product_Variable;
@@ -73,6 +74,21 @@ class WarningsTest extends WP_UnitTestCase {
 		$text = $this->text( Warnings::for_product( $product ) );
 		$this->assertStringContainsString( 'Wholesale price on Widget is above the regular price', $text );
 		$this->assertSame( '120', Store::prices( $product->get_id() )['wholesale'] );
+	}
+
+	public function test_owner_with_a_dealer_role_still_gets_the_above_regular_warning(): void {
+		$product = $this->simple();
+		Store::save_prices( $product->get_id(), array( 'wholesale' => '120' ) );
+		Display::register();
+		$user = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		get_userdata( $user )->add_role( 'wholesale' );
+		wp_set_current_user( $user );
+		$view = wc_get_product( $product->get_id() );
+		$this->assertStringContainsString( 'is above the regular price', $this->text( Warnings::for_item( $view ) ) );
+		add_filter( 'wp_doing_ajax', '__return_true' );
+		$this->assertStringContainsString( 'is above the regular price', $this->text( Warnings::for_item( wc_get_product( $product->get_id() ) ) ) );
+		remove_filter( 'wp_doing_ajax', '__return_true' );
+		wp_set_current_user( 0 );
 	}
 
 	public function test_variation_warning_names_its_attributes(): void {

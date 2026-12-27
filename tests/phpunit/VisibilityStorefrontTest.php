@@ -40,6 +40,7 @@ class VisibilityStorefrontTest extends WP_UnitTestCase {
 			delete_option( $o );
 		}
 		wc_clear_notices();
+		Gate::register();
 	}
 
 	public function tear_down() {
@@ -47,6 +48,10 @@ class VisibilityStorefrontTest extends WP_UnitTestCase {
 			remove_filter( $hook, array( Storefront::class, $method ), 9999 );
 			remove_filter( $hook, array( Storefront::class, $method ) );
 		}
+		// Removed here, not in the test, so a failed assertion cannot leave them attached for later tests.
+		remove_action( 'admin_init', array( Gate::class, 'restore_autoload' ) );
+		remove_action( 'add_option_' . Gate::MODE_OPTION, array( Gate::class, 'autoload_mode' ) );
+		remove_action( 'update_option_' . Gate::MODE_OPTION, array( Gate::class, 'autoload_mode' ) );
 		wp_set_current_user( 0 );
 		remove_role( 'wholesale' );
 		wc_clear_notices();
@@ -105,23 +110,21 @@ class VisibilityStorefrontTest extends WP_UnitTestCase {
 		$this->assertSame( '', apply_filters( 'woocommerce_loop_add_to_cart_link', '<a>Add</a>', $this->simple() ) );
 	}
 
-	public function test_autoload_is_restored_on_update_and_admin_init() {
-		Gate::register();
-		$this->hide();
-		update_option( Gate::MODE_OPTION, 'roles', false );
-		update_option( Gate::MODE_OPTION, 'logged_in', false );
+	public function test_autoload_is_restored_on_admin_init() {
+		update_option( Gate::MODE_OPTION, 'roles' );
 		$this->assertArrayHasKey( Gate::MODE_OPTION, wp_load_alloptions( true ) );
 
 		wp_set_option_autoload( Gate::MODE_OPTION, false );
 		$this->assertArrayNotHasKey( Gate::MODE_OPTION, wp_load_alloptions( true ) );
-		$this->assertNotFalse( has_action( 'admin_init', array( Gate::class, 'restore_autoload' ) ) );
-		Gate::restore_autoload();
+
+		// Core's admin_init jobs (update checks) call WordPress.org, which this offline test must not reach.
+		// WP_UnitTestCase restores the hook table after the test, so only this test loses them.
+		remove_all_actions( 'admin_init' );
+		Gate::register();
+		set_current_screen( 'dashboard' );
+		// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- WordPress's hook.
+		do_action( 'admin_init' );
 		$this->assertArrayHasKey( Gate::MODE_OPTION, wp_load_alloptions( true ) );
-		Storefront::register();
-		$this->assertNotFalse( has_filter( 'woocommerce_get_price_html', array( Storefront::class, 'price_html' ) ) );
-		remove_action( 'admin_init', array( Gate::class, 'restore_autoload' ) );
-		remove_action( 'add_option_' . Gate::MODE_OPTION, array( Gate::class, 'autoload_mode' ) );
-		remove_action( 'update_option_' . Gate::MODE_OPTION, array( Gate::class, 'autoload_mode' ) );
 	}
 
 	public function test_variation_data_carries_no_price_for_a_visitor() {

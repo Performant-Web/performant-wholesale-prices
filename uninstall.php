@@ -1,8 +1,9 @@
 <?php
 /**
- * Uninstall: removes the options, role prices, breaks, list prices and cached ranges of every site,
- * unless "Keep data on uninstall" was ticked. Products and orders are never touched, and the Dealer
- * role stays, because users may hold it (SPEC §14).
+ * Uninstall (SPEC §14): removes the options, role prices, breaks, list prices and price-range transients,
+ * unless the owner ticked "Keep data on uninstall"; then only that option goes. Products, orders, every
+ * WooCommerce price and the Dealer role (users may hold it) are never touched. On a network, each site
+ * is handled by its own box.
  *
  * @package Performant\WholesalePrices
  */
@@ -13,39 +14,59 @@ if ( ! defined( 'WP_UNINSTALL_PLUGIN' ) ) {
 	exit;
 }
 
-global $wpdb;
+// A closure, not a named function: tests include this file more than once.
+$perfwhole_uninstall_site = static function () {
+	global $wpdb;
 
-$perfwhole_sites = is_multisite() ? get_sites(
-	array(
-		'fields' => 'ids',
-		'number' => 0,
-	)
-) : array( get_current_blog_id() );
+	$keep = 'yes' === get_option( 'perfwhole_keep_data', 'no' );
+	delete_option( 'perfwhole_keep_data' );
+	if ( $keep ) {
+		return;
+	}
 
-foreach ( $perfwhole_sites as $perfwhole_site ) {
-	if ( is_multisite() ) {
+	$options = array( 'perfwhole_roles', 'perfwhole_visibility', 'perfwhole_visibility_roles', 'perfwhole_login_text', 'perfwhole_denied_text', 'perfwhole_dealer_coupons' );
+	foreach ( $options as $option ) {
+		delete_option( $option );
+	}
+	foreach ( array( '_perfwhole_prices', '_perfwhole_breaks', '_perfwhole_list_price' ) as $meta_key ) {
+		delete_post_meta_by_key( $meta_key );
+	}
+
+	// One query for every price-range transient and its timeout; there is no API to delete transients by prefix.
+	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+	$wpdb->query(
+		$wpdb->prepare(
+			"DELETE FROM {$wpdb->options} WHERE option_name LIKE %s OR option_name LIKE %s",
+			$wpdb->esc_like( '_transient_perfwhole_vp_' ) . '%',
+			$wpdb->esc_like( '_transient_timeout_perfwhole_vp_' ) . '%'
+		)
+	);
+	wp_cache_delete( 'alloptions', 'options' );
+	// With a persistent object cache the transients live in the cache, not the table.
+	if ( function_exists( 'wp_cache_supports' ) && wp_cache_supports( 'flush_group' ) ) {
+		wp_cache_flush_group( 'transient' );
+	}
+};
+
+if ( ! is_multisite() ) {
+	$perfwhole_uninstall_site();
+	return;
+}
+
+$perfwhole_offset = 0;
+do {
+	$perfwhole_sites = get_sites(
+		array(
+			'fields' => 'ids',
+			'number' => 100,
+			'offset' => $perfwhole_offset,
+		)
+	);
+	foreach ( $perfwhole_sites as $perfwhole_site ) {
 		switch_to_blog( (int) $perfwhole_site );
-	}
-
-	// Each site keeps or loses its own data, by its own "Keep data" choice.
-	if ( ! in_array( get_option( 'perfwhole_keep_data', 'no' ), array( '1', 1, true, 'yes', 'on' ), true ) ) {
-		foreach ( array( 'perfwhole_roles', 'perfwhole_visibility', 'perfwhole_visibility_roles', 'perfwhole_login_text', 'perfwhole_denied_text', 'perfwhole_dealer_coupons', 'perfwhole_keep_data' ) as $perfwhole_option ) {
-			delete_option( $perfwhole_option );
-		}
-
-		// The price range cache, `perfwhole_vp_{product id}` (Prices\Cache); a timeout row goes with its value.
-		foreach ( array( '_transient_perfwhole_', '_transient_timeout_perfwhole_' ) as $perfwhole_prefix ) {
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- one-off cleanup of rows that no cache group holds.
-			$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name LIKE %s", $wpdb->esc_like( $perfwhole_prefix ) . '%' ) );
-		}
-
-		// Role prices, breaks and list prices, on products and variations. Only our own rows go.
-		foreach ( array( '_perfwhole_prices', '_perfwhole_breaks', '_perfwhole_list_price' ) as $perfwhole_meta_key ) {
-			delete_post_meta_by_key( $perfwhole_meta_key );
-		}
-	}
-
-	if ( is_multisite() ) {
+		$perfwhole_uninstall_site();
 		restore_current_blog();
 	}
-}
+	$perfwhole_offset += 100;
+	$perfwhole_more    = 100 === count( $perfwhole_sites );
+} while ( $perfwhole_more );

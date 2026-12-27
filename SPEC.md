@@ -210,6 +210,7 @@ Terms. A **dealer role** is a role the owner listed in settings. A **role price*
     - [ ] Given a list price at or below the dealer's price, then the margin line is not shown, and the editor warns the owner.
     - [ ] Given any user, then the label "Was" and a strike-through are never used for the list price.
     - [ ] Given a visitor or a user who is not a dealer, then the list price is not shown anywhere in the page, the Store API or the REST responses (the list price is not public in v0.1).
+    - [ ] Given a customer of a dealer role with no role price or break on a product, then the page shows the store's price and no suggested retail price, price or margin lines (#100, #113).
     - [ ] Given a break applies (12 for 72), then the margin line follows the unit price for the quantity chosen.
 11. **F11: Price check.** WooCommerce → Wholesale price check: search a product (and pick a variation), pick a role or "Visitor", enter a quantity. The screen shows the result and the steps.
     - [ ] Given Wholesale and quantity 12 for the example in F5, then the screen shows: store price 85 (regular 100, sale 85), role price 80, break 72, result 72, displayed price with the store's tax setting, and a line for each rule that applied or was ignored.
@@ -250,8 +251,8 @@ Terms. A **dealer role** is a role the owner listed in settings. A **role price*
 | 11 | `Coupons\DealerSwitch` | Refuses coupons for dealer roles when the switch is off | 1 |
 | 12 | `Storefront\BreakTable` | The "Buy more, pay less" table and the margin lines; the variation script | 3 |
 | 13 | `Admin\ProductFields` (with `Admin\VariationFields` for each variation and `Admin\FieldMessages`, the rejection texts) | The role, break and list price fields on the product and on each variation, saved with nonce and capability | 2 |
-| 14 | `Admin\Settings` | The one settings screen | 1 |
-| 15 | `Admin\PriceCheck` | The price check screen | 3 |
+| 14 | `Admin\Settings` | The one settings screen (with `Admin\SettingsHelp`, the how-prices-combine text) | 1 |
+| 15 | `Admin\PriceCheck` (with `Admin\PriceCheckText`, the step texts) | The price check screen | 3 |
 | 16 | `Admin\Warnings` | Editor warnings and the two Site Health tests (price warnings; a currency switcher is active: registered only when `woocommerce_currency` has a callback) | 2, 3 |
 | 17 | `Api` | `perfwhole_get_price()` and the filters below | 3 |
 | 18 | `Lifecycle` | Requirement check, activation, uninstall, diagnostics | WordPress |
@@ -375,7 +376,7 @@ Edge cases to test: a user with two dealer roles (lowest price wins); a role un-
 - **Install:** a requirement check that shows a notice on the Plugins screen, and does nothing else, when WooCommerce is missing or too old. No role is chosen or created; prices are the store's for everyone until the owner chooses.
 - **Upgrade:** meta keys never change name; a later version adds, never renames. No upgrade is needed from 0.1.
 - **Deactivate:** keeps all data and the Dealer role; everyone pays the store's prices and sees what they saw before install. Existing orders are unchanged.
-- **Uninstall:** removes the options, prices, breaks, list prices and transients, unless "Keep data on uninstall" was ticked; products and orders are never touched; the Dealer role is not removed, because users may hold it. Where the "Keep data" box lives is open (§15 item 5).
+- **Uninstall:** removes the options, prices, breaks, list prices and transients, unless "Keep data on uninstall" was ticked; products and orders are never touched; the Dealer role is not removed, because users may hold it. The box is "Keep data on uninstall" on WooCommerce → Wholesale Prices, off by default; with it ticked only the box's own option is removed. On a network, each site follows its own box.
 
 ## 15. Open questions
 
@@ -383,8 +384,8 @@ Edge cases to test: a user with two dealer roles (lowest price wins); a role un-
 2. Whether a variation's blank field should inherit a product-level amount (F3 says yes, for amounts the owner typed on the product). The developer confirms it is understandable on the screen and records it in the issue's Decisions block.
 3. Whether a break counts per cart line or across lines of the same product (F4 says per line). The developer checks how the block cart merges identical items and records the result.
 4. Whether to hide the price filter widget and "sort by price" when prices are hidden. The developer decides how the lookup table is read and records it.
-5. Where the "Keep data on uninstall" box lives (the settings screen is the likely home). Resolved by the developer; the planner records it.
-6. Which page-cache plugins' headers are respected (`DONOTCACHEPAGE` and `Cache-Control`); the readme lists those tested. The developer lists them.
+5. Where the "Keep data on uninstall" box lives. Resolved (#63, provisional): on the settings screen, WooCommerce → Wholesale Prices.
+6. Which page-cache plugins' headers are respected (`DONOTCACHEPAGE` and `Cache-Control`); the readme lists those tested. Resolved (#123): dealer pages send `Cache-Control: private, no-store, max-age=0` and define `DONOTCACHEPAGE`; the readme lists what was tested (the CI page-cache fixture) and names no plugin not tested.
 
 ## 16. Sources
 

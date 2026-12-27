@@ -126,17 +126,58 @@ class VariableDisplayTest extends WP_UnitTestCase {
 		return (string) wp_json_encode( $product->get_available_variations() );
 	}
 
+	/**
+	 * Log in as a role, or as a visitor when null, and return one variation field for each variation, in order.
+	 *
+	 * @param string      $field display_price or display_regular_price.
+	 * @param string|null $role  Role, or null for a visitor.
+	 * @return float[]
+	 */
+	private function displayed( string $field, ?string $role ): array {
+		null === $role ? wp_set_current_user( 0 ) : $this->login( $role );
+		$data = json_decode( $this->variation_json(), true );
+		return array_map( 'floatval', array_column( $data, $field ) );
+	}
+
 	public function test_variation_data_holds_only_the_viewers_price() {
+		$this->assertSame( array( 80.0, 90.0 ), $this->displayed( 'display_price', 'wholesale' ) );
+		$this->assertSame( array( 100.0, 90.0 ), $this->displayed( 'display_price', 'contractor' ) );
+		$this->assertSame( array( 100.0, 90.0 ), $this->displayed( 'display_price', null ) );
+	}
+
+	/**
+	 * The regular price for a visitor and a contractor is the store's. A dealer's is not asserted: see #37.
+	 */
+	public function test_variation_regular_price_is_the_store_price_for_non_dealers() {
+		$this->assertSame( array( 100.0, 90.0 ), $this->displayed( 'display_regular_price', 'contractor' ) );
+		$this->assertSame( array( 100.0, 90.0 ), $this->displayed( 'display_regular_price', null ) );
+	}
+
+	/**
+	 * SPEC §7 "Was" rule: a dealer's variation shows their own price as the regular price, so no strike-through.
+	 */
+	public function test_dealer_variation_regular_price_is_their_own_price() {
 		$this->login( 'wholesale' );
 		$data = json_decode( $this->variation_json(), true );
-		$this->assertEquals( 80, $data[0]['display_price'] );
-		$this->assertEquals( 90, $data[1]['display_price'] );
+		$this->assertEquals( 80, $data[0]['display_regular_price'] );
+		$this->assertEquals( 90, $data[1]['display_regular_price'] );
 
-		foreach ( array( 'contractor', null ) as $role ) {
-			null === $role ? wp_set_current_user( 0 ) : $this->login( $role );
-			$json = $this->variation_json();
-			$this->assertDoesNotMatchRegularExpression( '/(?<![\d.])80(\.0+)?(?![\d.])/', $json );
-		}
+		wp_set_current_user( 0 );
+		$data = json_decode( $this->variation_json(), true );
+		$this->assertEquals( 100, $data[0]['display_regular_price'] );
+	}
+
+	public function test_dealer_variation_on_sale_shows_no_list_price() {
+		$variation = wc_get_product( $this->variations[0] );
+		$variation->set_sale_price( '70' );
+		$variation->save();
+		$this->login( 'wholesale' );
+		$data = json_decode( $this->variation_json(), true );
+		$this->assertEquals( 70, $data[0]['display_price'] );
+		$this->assertEquals( $data[0]['display_price'], $data[0]['display_regular_price'] );
+		wp_set_current_user( 0 );
+		$data = json_decode( $this->variation_json(), true );
+		$this->assertEquals( 100, $data[0]['display_regular_price'] );
 	}
 
 	public function test_no_cross_role_reuse_of_the_variation_prices_cache() {
@@ -146,5 +187,110 @@ class VariableDisplayTest extends WP_UnitTestCase {
 		wp_set_current_user( 0 );
 		$prices = wc_get_product( $this->parent_id )->get_variation_prices( true )['price'];
 		$this->assertSame( array( 90.0, 100.0 ), array( (float) min( $prices ), (float) max( $prices ) ) );
+
+		// The cache holds the dealer's and the visitor's prices of variation A side by side, under different hashes.
+		$cached = json_decode( (string) get_transient( 'wc_var_prices_' . $this->parent_id ), true );
+		$first  = array_map( fn( $entry ) => $entry['price'][ $this->variations[0] ], (array) $cached );
+		$this->assertEqualsCanonicalizing( array( '80.00', '100.00' ), array_values( array_unique( $first ) ) );
+	}
+
+	/**
+	 * The hash WooCommerce keys its variation-prices cache by, as the viewer's role set changes the key (L12).
+	 */
+	public function test_prices_hash_keys_the_dealer_role_set() {
+		// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- WooCommerce's own hook, read here to test our filter on it.
+		$visitor_hash = apply_filters( 'woocommerce_get_variation_prices_hash', array( 'display' ) );
+		$this->login( 'wholesale' );
+		// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- WooCommerce's own hook, read here to test our filter on it.
+		$dealer_hash = apply_filters( 'woocommerce_get_variation_prices_hash', array( 'display' ) );
+		$this->assertArrayNotHasKey( 'perfwhole_roles', $visitor_hash );
+		$this->assertSame( array( 'wholesale' ), $dealer_hash['perfwhole_roles'] );
+	}
+
+	/**
+	 * A variable product: A (100, dealer 80, in stock), B (120, dealer 60, out of stock), C (110, dealer 90, in stock).
+	 *
+	 * @return array{0: int, 1: int} The parent id and B's id.
+	 */
+	private function out_of_stock_fixture(): array {
+		$attribute = new WC_Product_Attribute();
+		$attribute->set_name( 'Size' );
+		$attribute->set_options( array( 'a', 'b', 'c' ) );
+		$attribute->set_visible( true );
+		$attribute->set_variation( true );
+		$parent = new WC_Product_Variable();
+		$parent->set_name( 'Coat' );
+		$parent->set_status( 'publish' );
+		$parent->set_attributes( array( $attribute ) );
+		$parent->save();
+		$rows = array(
+			'a' => array( '100', '80', 'instock' ),
+			'b' => array( '120', '60', 'outofstock' ),
+			'c' => array( '110', '90', 'instock' ),
+		);
+
+		$b_id = 0;
+		foreach ( $rows as $size => $row ) {
+			$variation = new WC_Product_Variation();
+			$variation->set_parent_id( $parent->get_id() );
+			$variation->set_attributes( array( 'size' => $size ) );
+			$variation->set_regular_price( $row[0] );
+			$variation->set_stock_status( $row[2] );
+			$variation->set_status( 'publish' );
+			$variation->save();
+			Store::save_prices( $variation->get_id(), array( 'wholesale' => $row[1] ) );
+			if ( 'b' === $size ) {
+				$b_id = $variation->get_id();
+			}
+		}
+		WC_Product_Variable::sync( $parent->get_id() );
+		return array( $parent->get_id(), $b_id );
+	}
+
+	/**
+	 * With WooCommerce's hide-out-of-stock setting off, a dealer's range counts the out-of-stock variation B (60);
+	 * on, it does not (F3 criterion 3). A visitor's range follows the same setting.
+	 */
+	public function test_dealer_range_with_one_variation_out_of_stock_follows_hide_setting() {
+		list( $parent_id, $b_id ) = $this->out_of_stock_fixture();
+		$range                    = function () use ( $parent_id ): array {
+			wp_cache_flush();
+			$prices = wc_get_product( $parent_id )->get_variation_prices( true )['price'];
+			return array( (float) min( $prices ), (float) max( $prices ) );
+		};
+		$cases                    = array(
+			'no'  => array( array( 60.0, 90.0 ), array( 100.0, 120.0 ) ),
+			'yes' => array( array( 80.0, 90.0 ), array( 100.0, 110.0 ) ),
+		);
+		foreach ( $cases as $hide => $expected ) {
+			update_option( 'woocommerce_hide_out_of_stock_items', $hide );
+			WC_Product_Variable::sync( $parent_id );
+
+			$this->login( 'wholesale' );
+			$this->assertSame( $expected[0], $range(), "dealer range, hide=$hide" );
+			$data = json_decode( (string) wp_json_encode( $this->fetch_available( $parent_id ) ), true );
+			foreach ( $data as $entry ) {
+				if ( (int) $entry['variation_id'] === $b_id ) {
+					$this->assertEquals( 60, $entry['display_price'], "B's dealer price, hide=$hide" );
+					$this->assertEquals( 60, $entry['display_regular_price'], "B's dealer regular price, hide=$hide" );
+					$this->assertFalse( $entry['is_in_stock'], "B out of stock, hide=$hide" );
+				}
+			}
+
+			wp_set_current_user( 0 );
+			$this->assertSame( $expected[1], $range(), "visitor range, hide=$hide" );
+		}
+		delete_option( 'woocommerce_hide_out_of_stock_items' );
+	}
+
+	/**
+	 * The product's available variations, fresh from the cache.
+	 *
+	 * @param int $parent_id Parent id.
+	 * @return array
+	 */
+	private function fetch_available( int $parent_id ): array {
+		wp_cache_flush();
+		return wc_get_product( $parent_id )->get_available_variations();
 	}
 }

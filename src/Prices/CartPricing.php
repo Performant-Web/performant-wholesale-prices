@@ -29,7 +29,18 @@ final class CartPricing {
 	 */
 	public static function register(): void {
 		add_action( 'woocommerce_before_calculate_totals', array( self::class, 'price_cart' ), 20 );
+		add_action( 'woocommerce_before_mini_cart', array( self::class, 'price_mini_cart' ) );
 		add_filter( 'woocommerce_cart_hash', array( self::class, 'cart_hash' ) );
+	}
+
+	/**
+	 * The mini-cart renders from a cart loaded from the session, before any totals run. Price its lines
+	 * with the same code as the cart, so each line shows the break for its own quantity (#117).
+	 */
+	public static function price_mini_cart(): void {
+		if ( function_exists( 'WC' ) ) {
+			self::price_cart( WC()->cart );
+		}
 	}
 
 	/**

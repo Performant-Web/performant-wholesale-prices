@@ -258,8 +258,9 @@ final class Warnings {
 		if ( $item->get_parent_id() > 0 ) {
 			$ids[] = $item->get_parent_id();
 		}
-		$label    = self::label( $item );
-		$regular  = (string) $item->get_regular_price();
+		$label = self::label( $item );
+		// @phpstan-ignore-next-line -- The stub lacks WooCommerce's context argument.
+		$regular  = (string) $item->get_regular_price( 'edit' );
 		$list     = self::first_list_price( $ids );
 		$rules    = function_exists( 'perfqr_get_rules' ) ? perfqr_get_rules( $item ) : null;
 		$names    = wp_roles()->get_names();

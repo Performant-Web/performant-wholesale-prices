@@ -33,6 +33,11 @@ final class Resolver {
 			$steps[] = self::step( 'sale', null, (string) $product->get_sale_price( 'edit' ), true );
 		}
 
+		if ( self::is_quote_only( $product ) ) {
+			$steps[] = self::step( 'quote-only', null, $store, true );
+			return new Result( $store, null, 'store', $steps );
+		}
+
 		$best = new Result( $store, null, 'store', array() );
 		if ( $product->is_type( array( 'simple', 'variation' ) ) ) {
 			foreach ( array_unique( $roles ) as $role ) {
@@ -50,6 +55,18 @@ final class Resolver {
 		}
 
 		return self::filtered( $best, $store, $product, $roles, $quantity, $steps );
+	}
+
+	/**
+	 * Whether Request a Quote marks the product quote-only; such a product is left to that plugin (SPEC §11).
+	 * Read through its own function, so a variation, category flags and its filter are handled there.
+	 *
+	 * @param WC_Product $product Product or variation.
+	 */
+	public static function is_quote_only( WC_Product $product ): bool {
+		$class = '\\Performant\\RequestAQuote\\Catalog\\QuoteOnly';
+		$check = array( $class, 'is_quote_only' );
+		return is_callable( $check ) && (bool) call_user_func( $check, $product );
 	}
 
 	/**
