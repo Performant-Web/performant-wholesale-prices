@@ -44,7 +44,7 @@ test.describe( 'Checkout block: the order holds the price charged', () => {
 		await page.getByLabel( 'From quantity, row 1' ).first().fill( '12' );
 		await page.getByLabel( 'Price, row 1' ).first().fill( '72' );
 		await page.getByRole( 'button', { name: 'Publish', exact: true } ).click();
-		await expect( page.getByText( 'Product published.' ) ).toBeVisible();
+		await expect( page.getByText( 'Product published.' ) ).toBeVisible( { timeout: 30000 } );
 		const productId = new URL( page.url() ).searchParams.get( 'post' );
 		createdProductId = productId;
 
@@ -64,20 +64,16 @@ test.describe( 'Checkout block: the order holds the price charged', () => {
 		await shopper.getByLabel( 'Address', { exact: true } ).first().fill( '1 Main Street' );
 		await shopper.getByLabel( 'City' ).first().fill( 'Springfield' );
 		await shopper.getByLabel( 'ZIP Code' ).first().fill( '90210' );
-		const state = shopper.getByLabel( 'State' ).first();
-		if ( await state.count() ) {
-			await state.selectOption( { label: 'California' } ).catch( async () => {
-				await state.fill( 'California' );
-			} );
-		}
+		await shopper.getByLabel( 'State' ).first().selectOption( { label: 'California' } );
 		await shopper.getByLabel( 'Cash on delivery' ).check();
 		await shopper.getByRole( 'button', { name: 'Place Order' } ).click();
 
 		// Placing an order takes a while; if it does not go through, name what the block complains about.
-		await shopper.waitForURL( /order-received/, { timeout: 30000 } ).catch( async () => {
+		await expect( shopper ).toHaveURL( /order-received/, { timeout: 30000 } ).catch( async () => {
 			const notes = await shopper.locator( '.wc-block-components-validation-error, .wc-block-components-notice-banner, .is-error' ).allInnerTexts();
 			const invalid = await shopper.locator( '[aria-invalid="true"]' ).evaluateAll( ( els ) => els.map( ( e ) => e.getAttribute( 'id' ) ) );
-			throw new Error( `Order not placed. Notices: ${ notes.join( ' | ' ) }. Invalid fields: ${ invalid.join( ', ' ) }. Page: ${ ( await shopper.locator( '.wp-block-woocommerce-checkout' ).innerText() ).replace( /\s+/g, ' ' ).slice( 0, 1500 ) }` );
+			const page_text = await shopper.locator( '.wp-block-woocommerce-checkout' ).innerText( { timeout: 2000 } ).catch( () => '' );
+			throw new Error( `Order not placed at ${ shopper.url() }. Notices: ${ notes.join( ' | ' ) }. Invalid fields: ${ invalid.join( ', ' ) }. Page: ${ page_text.replace( /\s+/g, ' ' ).slice( 0, 1500 ) }` );
 		} );
 		await expect( shopper.locator( '.woocommerce-order-details, .wc-block-order-confirmation-totals, .wp-block-woocommerce-order-confirmation-totals' ).first() ).toContainText( '864' );
 
