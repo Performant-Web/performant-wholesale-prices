@@ -127,6 +127,18 @@ class CouponsTest extends WP_UnitTestCase {
 		$this->assertGreaterThan( 0, wc_notice_count( 'error' ) );
 	}
 
+	public function test_exclude_sale_items_coupon_is_refused_for_a_dealers_sale_line() {
+		$this->product->set_sale_price( '85' );
+		$this->product->save();
+		$coupon = new WC_Coupon( 'TEN' );
+		$coupon->set_exclude_sale_items( true );
+		$coupon->save();
+		$this->dealer();
+		WC()->cart->add_to_cart( $this->product->get_id(), 1 );
+		$this->assertFalse( WC()->cart->apply_coupon( 'TEN' ) );
+		$this->assertSame( array(), WC()->cart->get_applied_coupons() );
+	}
+
 	public function test_filter_not_registered_when_on() {
 		update_option( DealerSwitch::OPTION, 'yes' );
 		DealerSwitch::register();
