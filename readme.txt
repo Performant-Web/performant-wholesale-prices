@@ -3,6 +3,8 @@ Tags: wholesale, role based pricing, tiered pricing, woocommerce, b2b
 Requires at least: 6.8
 Tested up to: 7.2
 Requires PHP: 8.0
+WC requires at least: 11.2
+WC tested up to: 11.4.1
 Stable tag: 0.1.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -52,7 +54,7 @@ What was tested: a page cache that keys pages by URL and ignores cookies, so it 
 * Cart, checkout and the Cart and Checkout blocks: each line is priced by its own quantity (a dealer's break applies per line), and re-priced when the shopper logs in or out.
 * Settings: "Allow coupons for dealer roles" (on by default); when off, a dealer's coupons are refused in the cart, the blocks and the Store API, and removed from a cart they bring with them.
 * Product page: a dealer sees a "Buy more, pay less" table of their own quantity prices, on a simple product and on each variation of a variable one (it changes when a variation is chosen); visitors and other roles see nothing.
-* Who sees prices: when prices are hidden, a visitor sees "Log in to see prices" (linking to My Account and back to the product) instead of the price and the add to cart button; adding by link is refused with "Log in to buy", and a cart made before the setting changed is emptied.
+* Who sees prices: when prices are hidden, a visitor sees "Log in to see prices" (linking to My Account and back to the product) instead of the price and the add to cart button; adding by link is refused with "Log in to buy". A cart made before the setting changed keeps its lines until checkout, when a visitor's Store API checkout removes the hidden products first (see below).
 * WooCommerce → Wholesale price check: pick a product or variation, a role or "Visitor" and a quantity to see the price and every step behind it; read-only, for shop managers.
 * Copy diagnostics: a plain-text block in Site Health → Info (so "Copy site info" includes it) and on the WooCommerce → Wholesale Prices screen, with versions, settings and counts for a support request; it holds no product names, customers, prices or texts and nothing is sent anywhere.
 * Product and variation screens: after saving, a warning for a role price above the regular price, a quantity break that is not below the price before it or that Quantity Rules does not allow, and a list price not above a dealer price; values are kept as typed.
