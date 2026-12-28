@@ -74,6 +74,8 @@ class VariableDisplayTest extends WP_UnitTestCase {
 		delete_option( RoleList::OPTION );
 		remove_role( 'wholesale' );
 		remove_role( 'contractor' );
+		remove_role( 'vip' );
+		delete_option( 'woocommerce_hide_out_of_stock_items' );
 		parent::tear_down();
 	}
 
@@ -243,6 +245,10 @@ class VariableDisplayTest extends WP_UnitTestCase {
 				$b_id = $variation->get_id();
 			}
 		}
+		// A second dealer role on B, lower than the wholesale 60: it must never reach a wholesale viewer.
+		add_role( 'vip', 'VIP' );
+		update_option( RoleList::OPTION, array( 'wholesale', 'vip' ) );
+		Store::save_prices( $b_id, array( 'vip' => '50' ) );
 		WC_Product_Variable::sync( $parent->get_id() );
 		return array( $parent->get_id(), $b_id );
 	}
@@ -268,19 +274,52 @@ class VariableDisplayTest extends WP_UnitTestCase {
 
 			$this->login( 'wholesale' );
 			$this->assertSame( $expected[0], $range(), "dealer range, hide=$hide" );
-			$data = json_decode( (string) wp_json_encode( $this->fetch_available( $parent_id ) ), true );
-			foreach ( $data as $entry ) {
-				if ( (int) $entry['variation_id'] === $b_id ) {
-					$this->assertEquals( 60, $entry['display_price'], "B's dealer price, hide=$hide" );
-					$this->assertEquals( 60, $entry['display_regular_price'], "B's dealer regular price, hide=$hide" );
-					$this->assertFalse( $entry['is_in_stock'], "B out of stock, hide=$hide" );
-				}
-			}
+			$this->assert_dealer_entry_for_b( $this->entry_for( $this->fetch_available_json( $parent_id ), $b_id ), $hide );
 
 			wp_set_current_user( 0 );
 			$this->assertSame( $expected[1], $range(), "visitor range, hide=$hide" );
+			$visitor = $this->entry_for( $this->fetch_available_json( $parent_id ), $b_id );
+			if ( 'no' === $hide ) {
+				$this->assertNotNull( $visitor, "B shown for a visitor, hide=$hide" );
+				$this->assertEquals( 120, $visitor['display_price'], "B's visitor price, hide=$hide" );
+			} else {
+				$this->assertNull( $visitor, "B hidden for a visitor, hide=$hide" );
+			}
 		}
-		delete_option( 'woocommerce_hide_out_of_stock_items' );
+	}
+
+	/**
+	 * B's entry for the dealer. Under hide=no it must exist, carry the dealer's 60 (not the vip's 50) and be out of stock;
+	 * under hide=yes it must not exist.
+	 *
+	 * @param array|null $entry B's entry, or null when none was found.
+	 * @param string     $hide  The hide setting, no or yes.
+	 */
+	private function assert_dealer_entry_for_b( ?array $entry, string $hide ): void {
+		if ( 'no' !== $hide ) {
+			$this->assertNull( $entry, "B hidden for a dealer, hide=$hide" );
+			return;
+		}
+		$this->assertNotNull( $entry, "B shown for a dealer, hide=$hide" );
+		$this->assertEquals( 60, $entry['display_price'], "B's dealer price, hide=$hide" );
+		$this->assertEquals( 60, $entry['display_regular_price'], "B's dealer regular price, hide=$hide" );
+		$this->assertFalse( $entry['is_in_stock'], "B out of stock, hide=$hide" );
+	}
+
+	/**
+	 * The entry for one variation among the available variations, or null.
+	 *
+	 * @param array $available    Decoded available variations.
+	 * @param int   $variation_id Variation id.
+	 * @return array|null
+	 */
+	private function entry_for( array $available, int $variation_id ): ?array {
+		foreach ( $available as $entry ) {
+			if ( (int) $entry['variation_id'] === $variation_id ) {
+				return $entry;
+			}
+		}
+		return null;
 	}
 
 	/**
@@ -292,5 +331,15 @@ class VariableDisplayTest extends WP_UnitTestCase {
 	private function fetch_available( int $parent_id ): array {
 		wp_cache_flush();
 		return wc_get_product( $parent_id )->get_available_variations();
+	}
+
+	/**
+	 * The available variations as the JSON a page receives, decoded.
+	 *
+	 * @param int $parent_id Parent id.
+	 * @return array
+	 */
+	private function fetch_available_json( int $parent_id ): array {
+		return json_decode( (string) wp_json_encode( $this->fetch_available( $parent_id ) ), true );
 	}
 }
