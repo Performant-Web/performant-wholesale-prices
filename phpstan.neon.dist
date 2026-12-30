@@ -11,3 +11,4 @@ parameters:
 	bootstrapFiles:
 		- tests/phpstan-bootstrap.php
 		- tests/phpstan-store-api.php
+		- tests/phpstan-wp-cli.php

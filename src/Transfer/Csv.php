@@ -71,4 +71,55 @@ final class Csv {
 		}
 		return implode( ';', $pairs );
 	}
+
+	/**
+	 * Undo escape_text(): a leading ' before = + - @ tab or carriage return is removed.
+	 *
+	 * @param string $text Cell text as read.
+	 * @return string
+	 */
+	public static function unescape_text( string $text ): string {
+		if ( strlen( $text ) > 1 && "'" === $text[0] && self::escape_text( substr( $text, 1 ) ) === $text ) {
+			return substr( $text, 1 );
+		}
+		return $text;
+	}
+
+	/**
+	 * Read the breaks cell back into rows as typed, for Store::parse_breaks().
+	 *
+	 * @param string $cell The breaks cell, "12:72;48:65".
+	 * @return list<array{qty: string, price: string}>
+	 */
+	public static function parse_breaks( string $cell ): array {
+		$rows = array();
+		foreach ( explode( ';', $cell ) as $pair ) {
+			$parts  = explode( ':', $pair, 2 );
+			$rows[] = array(
+				'qty'   => trim( $parts[0] ),
+				'price' => trim( $parts[1] ?? '' ),
+			);
+		}
+		return $rows;
+	}
+
+	/**
+	 * Map column names to positions from the header row; a UTF-8 BOM on the first cell is removed.
+	 *
+	 * @param array<int, string|null> $header Header cells.
+	 * @return array<string, int>
+	 */
+	public static function header_map( array $header ): array {
+		$map = array();
+		foreach ( $header as $index => $name ) {
+			$name = strtolower( trim( (string) $name ) );
+			if ( 0 === $index && str_starts_with( $name, self::BOM ) ) {
+				$name = trim( substr( $name, strlen( self::BOM ) ) );
+			}
+			if ( '' !== $name && ! isset( $map[ $name ] ) ) {
+				$map[ $name ] = $index;
+			}
+		}
+		return $map;
+	}
 }
