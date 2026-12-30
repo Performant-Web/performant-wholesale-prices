@@ -40,6 +40,9 @@ if ( ! class_exists( 'WC_Product' ) ) {
 		public function get_name(): string {
 			return '';
 		}
+		public function get_sku(): string {
+			return '';
+		}
 		public function get_regular_price(): string {
 			return '';
 		}
@@ -146,5 +149,24 @@ if ( ! function_exists( 'wc_get_page_permalink' ) ) {
 
 if ( ! function_exists( 'wc_add_notice' ) ) {
 	function wc_add_notice( string $message, string $type = 'success' ): void {
+	}
+}
+
+// WP-CLI, for PHPStan only: the command class calls it and WP-CLI is not a Composer dependency.
+if ( ! class_exists( 'WP_CLI' ) ) {
+	class WP_CLI {
+		/**
+		 * @param string $name
+		 * @param mixed  $callable
+		 */
+		public static function add_command( $name, $callable ): void {}
+
+		/**
+		 * @param string $message
+		 * @return never
+		 */
+		public static function error( $message ) {
+			exit( 1 );
+		}
 	}
 }

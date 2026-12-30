@@ -69,6 +69,9 @@ final class Plugin {
 		// Hooks nothing unless the owner turned coupons off for dealers (SPEC §10).
 		Coupons\DealerSwitch::register();
 
+		// Registers the command only inside WP-CLI.
+		Transfer\Command::register();
+
 		if ( is_admin() ) {
 			Admin\Settings::register();
 			Admin\ProductFields::register();
