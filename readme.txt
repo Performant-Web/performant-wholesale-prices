@@ -1,4 +1,5 @@
 === Performant Wholesale Prices for WooCommerce ===
+Contributors: performantweb
 Tags: wholesale, role based pricing, tiered pricing, woocommerce, b2b
 Requires at least: 6.8
 Tested up to: 7.2
