@@ -28,26 +28,52 @@ final class BreakTable {
 	}
 
 	/**
-	 * The table of a simple product, or the empty slot the script fills for a variable one.
+	 * Print the table of a simple product, or the empty slot the script fills for a variable one; nothing where
+	 * the Wholesale break table block is placed (it prints the table itself).
 	 */
 	public static function print_table(): void {
 		global $product;
-		$roles = self::viewer_roles();
-		if ( ! $product instanceof WC_Product || array() === $roles || Resolver::is_quote_only( $product ) ) {
+		if ( ! $product instanceof WC_Product || self::block_is_placed( $product ) ) {
 			return;
+		}
+		echo self::markup( $product ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by margin_lines() and render().
+	}
+
+	/**
+	 * The table (with the margin lines) of a simple product, or the slot of a variable one, for the viewer's own
+	 * roles; an empty string for anyone without a dealer role and for a quote-only product.
+	 *
+	 * @param WC_Product $product Product.
+	 */
+	public static function markup( WC_Product $product ): string {
+		$roles = self::viewer_roles();
+		if ( array() === $roles || Resolver::is_quote_only( $product ) ) {
+			return '';
 		}
 		if ( $product->is_type( 'variable' ) ) {
 			if ( self::loads_variations_by_ajax( $product ) && self::has_variation_breaks( $product->get_id() ) ) {
 				// No variation data on page load, so add_variation_table() has not run; get_variation's AJAX call applies it.
 				self::enqueue();
 			}
-			echo '<div class="perfwhole-breaks-slot"></div>';
-			return;
+			return '<div class="perfwhole-breaks-slot"></div>';
 		}
 		if ( $product->is_type( 'simple' ) ) {
-			// Already escaped by margin_lines() and render().
-			echo self::margin_lines( $product, $roles ) . self::render( $product, self::rows( $product, $roles ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+			return self::margin_lines( $product, $roles ) . self::render( $product, self::rows( $product, $roles ) );
 		}
+		return '';
+	}
+
+	/**
+	 * Whether the product's page content or the current block template holds the break table block.
+	 *
+	 * @param WC_Product $product Product.
+	 */
+	private static function block_is_placed( WC_Product $product ): bool {
+		if ( has_block( BreakTableBlock::NAME, (string) get_post_field( 'post_content', $product->get_id() ) ) ) {
+			return true;
+		}
+		$template = $GLOBALS['_wp_current_template_content'] ?? '';
+		return is_string( $template ) && has_block( BreakTableBlock::NAME, $template );
 	}
 
 	/**

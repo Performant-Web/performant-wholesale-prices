@@ -46,6 +46,7 @@ What was tested: a page cache that keys pages by URL and ignores cookies, so it 
 * WooCommerce → Wholesale import and export: download the CSV, upload an edited file and read the per-row report; nothing changes until you press Import. Files over 5,000 rows need WP-CLI.
 * WP-CLI: `wp performant-wholesale import <file> [--dry-run]` reads that file back. Every row is checked first (role, price, breaks, product); if any row has an error nothing is written. The report lists each row's change.
 * In development.
+* Block editor: a "Wholesale break table" block places the dealer's quantity prices and margin where you want them (for example in a block theme's single-product template). Dealers see it; everyone else sees nothing, and the automatic table is not printed a second time.
 * A dealer never sees a struck-through list price, even when the store's own sale is lower than their price; the role-price warning on the product screen reads the stored regular price.
 * The mini-cart shows a dealer's break price for each line's quantity, the same as the cart.
 * Uninstall removes the plugin's options, role prices, quantity breaks, list prices and cached price ranges (unless "Keep data" is ticked); products, orders and the Dealer role are kept.
