@@ -21,7 +21,7 @@ final class Importer {
 	 *
 	 * @param string $path    CSV file.
 	 * @param bool   $dry_run Validate and report only.
-	 * @return array{error: string, written: bool, rows: list<array{row: int, product_id: int, role: string, result: string, status: string}>}
+	 * @return array{error: string, written: bool, rows: list<array{row: int, product_id: int, role: string, result: string, status: string}>, changes: array<int, array<string, array<string, mixed>>>}
 	 */
 	public static function run( string $path, bool $dry_run ): array {
 		$handle = is_readable( $path ) ? fopen( $path, 'r' ) : false; // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen
@@ -51,12 +51,13 @@ final class Importer {
 		$has_error = in_array( 'error', array_column( $report, 'status' ), true );
 		$written   = ! $dry_run && ! $has_error;
 		if ( $written ) {
-			self::write( $changes );
+			self::apply( $changes );
 		}
 		return array(
 			'error'   => '',
 			'written' => $written,
 			'rows'    => $report,
+			'changes' => $changes,
 		);
 	}
 
@@ -74,13 +75,14 @@ final class Importer {
 	 * A report for a file that could not be read at all.
 	 *
 	 * @param string $message Why.
-	 * @return array{error: string, written: bool, rows: list<array{row: int, product_id: int, role: string, result: string, status: string}>}
+	 * @return array{error: string, written: bool, rows: list<array{row: int, product_id: int, role: string, result: string, status: string}>, changes: array<int, array<string, array<string, mixed>>>}
 	 */
 	private static function failure( string $message ): array {
 		return array(
 			'error'   => $message,
 			'written' => false,
 			'rows'    => array(),
+			'changes' => array(),
 		);
 	}
 
@@ -185,10 +187,10 @@ final class Importer {
 	/**
 	 * Write the changes through Prices\Store and drop each changed item's cached ranges.
 	 *
-	 * @param array $changes Item ID => 'prices'|'breaks' => role => value, from row().
+	 * @param array $changes Item ID => 'prices'|'breaks' => role => value, from row() or run()'s 'changes'.
 	 * @phpstan-param array<int, array<string, array<string, mixed>>> $changes
 	 */
-	private static function write( array $changes ): void {
+	public static function apply( array $changes ): void {
 		foreach ( $changes as $id => $change ) {
 			if ( $id < 1 ) {
 				continue;
