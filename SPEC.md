@@ -251,7 +251,8 @@ Terms. A **dealer role** is a role the owner listed in settings. A **role price*
 | 9 | `Visibility\Api` | Strips prices from Store API and REST product responses and refuses Store API adds | 7 |
 | 10 | `Visibility\Schema` | Removes prices from structured data and feeds WooCommerce writes, when hidden | 7 |
 | 11 | `Coupons\DealerSwitch` | Refuses coupons for dealer roles when the switch is off | 1 |
-| 12 | `Storefront\BreakTable` | The "Buy more, pay less" table and the margin lines; the variation script | 3 |
+| 12 | `Storefront\BreakTable` | The "Buy more, pay less" table and the margin lines; the variation script; no automatic table where the block is placed | 3 |
+| 21 | `Storefront\BreakTableBlock` | The dynamic block `performant-wholesale/break-table` (v0.3): renders the same table and margin lines for the entitled viewer only; the editor shows a static placeholder | 12, 7 |
 | 13 | `Admin\ProductFields` (with `Admin\VariationFields` for each variation and `Admin\FieldMessages`, the rejection texts) | The role, break and list price fields on the product and on each variation, saved with nonce and capability | 2 |
 | 14 | `Admin\Settings` | The one settings screen (with `Admin\SettingsHelp`, the how-prices-combine text) | 1 |
 | 15 | `Admin\PriceCheck` (with `Admin\PriceCheckText`, the step texts) | The price check screen | 3 |

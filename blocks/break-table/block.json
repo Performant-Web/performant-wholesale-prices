@@ -1,0 +1,12 @@
+{
+	"$schema": "https://schemas.wp.org/trunk/block.json",
+	"apiVersion": 3,
+	"name": "performant-wholesale/break-table",
+	"title": "Wholesale break table",
+	"category": "woocommerce",
+	"description": "The dealer's quantity prices and margin. Shown to entitled dealers only.",
+	"textdomain": "performant-wholesale-prices-for-woocommerce",
+	"usesContext": [ "postId" ],
+	"supports": { "html": false },
+	"editorScript": "perfwhole-break-table-block-editor"
+}
