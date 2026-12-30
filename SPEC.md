@@ -258,6 +258,7 @@ Terms. A **dealer role** is a role the owner listed in settings. A **role price*
 | 16 | `Admin\Warnings` | Editor warnings and the two Site Health tests (price warnings; a currency switcher is active: registered only when `woocommerce_currency` has a callback) | 2, 3 |
 | 17 | `Api` | `perfwhole_get_price()` and the filters below | 3 |
 | 18 | `Lifecycle` | Requirement check, activation, uninstall, diagnostics | WordPress |
+| 20 | `Admin\Transfer` (with `Admin\TransferView`, the markup) | The WooCommerce → Wholesale import and export screen (v0.3, `manage_woocommerce`): a nonce-checked CSV download (`admin-post.php?action=perfwhole_export`); upload, dry-run report (files over 5,000 data rows refused, the upload read from PHP's temporary file and never stored in uploads), then "Import N changes" written from the transient `perfwhole_import_{user_id}` (one hour), which Cancel and a finished import delete (`admin-post.php?action=perfwhole_import`, step check, confirm or cancel) | 1, 2 |
 | 19 | `Transfer\Csv`, `Transfer\Exporter`, `Transfer\Importer` (with `Transfer\ImportRow`, one row's item and changes), `Transfer\Command` | CSV export and import of role prices and breaks (v0.3): the columns and escaping; the rows, read 200 IDs at a time; import read row by row, every row validated through `Prices\Store`, all or nothing; `wp performant-wholesale export [--file=<path>] [--force]` and `wp performant-wholesale import <file> [--dry-run] [--format=table\|csv\|json]`, registered only in WP-CLI | 1, 2 |
 
 **Data:**
@@ -297,7 +298,7 @@ No custom tables and no cron. A transient `perfwhole_vp_{hash}` per variable pro
 
 For developers: function `perfwhole_get_price( $product, $user_id = null, $quantity = 1 )` returning the unit price and the steps; filters `perfwhole_user_roles` (the dealer roles of a user; Purchase Orders or another plugin may add), `perfwhole_can_see_prices` (bool, user), `perfwhole_price` (the result), `perfwhole_message` (the displayed texts).
 
-**Admin UI:** one settings screen and one "Price check" screen, both submenus of WooCommerce; fields in Product data (General tab and each variation); one Site Health test; editor warnings. Empty state of the settings: "No roles chosen. Prices are the store's own for everyone." No notices outside these screens.
+**Admin UI:** the settings, the "Price check" and the "Wholesale import and export" screens, all submenus of WooCommerce; fields in Product data (General tab and each variation); one Site Health test; editor warnings. Empty state of the settings: "No roles chosen. Prices are the store's own for everyone." No notices outside these screens.
 
 **Component → flows map** (QUALITY.md §8, item 6):
 

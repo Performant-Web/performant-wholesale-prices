@@ -43,6 +43,7 @@ What was tested: a page cache that keys pages by URL and ignores cookies, so it 
 
 = 0.1.0 =
 * WP-CLI: `wp performant-wholesale export` writes role prices and quantity breaks as a CSV file (one row per product or variation and dealer role).
+* WooCommerce → Wholesale import and export: download the CSV, upload an edited file and read the per-row report; nothing changes until you press Import. Files over 5,000 rows need WP-CLI.
 * WP-CLI: `wp performant-wholesale import <file> [--dry-run]` reads that file back. Every row is checked first (role, price, breaks, product); if any row has an error nothing is written. The report lists each row's change.
 * In development.
 * A dealer never sees a struck-through list price, even when the store's own sale is lower than their price; the role-price warning on the product screen reads the stored regular price.

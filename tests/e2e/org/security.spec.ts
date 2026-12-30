@@ -16,7 +16,11 @@ const AJAX: string[] = [];
 // save hooks (woocommerce_process_product_meta, woocommerce_save_product_variation) are refused by
 // ProductFieldsTest and VariationFieldsTest in PHPUnit. The Settings save (options.php, the perfwhole
 // option group) is refused by SettingsSaveTest. Each of those tests is the refusal this spec would need.
-const ADMIN_POST: string[] = [ 'admin_post_perfwhole_add_dealer_role' ]; // Settings: the Add a Dealer role button (#19).
+const ADMIN_POST: string[] = [
+	'admin_post_perfwhole_add_dealer_role', // Settings: the Add a Dealer role button (#19).
+	'admin_post_perfwhole_export', // Wholesale import and export: the CSV download (#168).
+	'admin_post_perfwhole_import', // The same screen: check, confirm and cancel an import (#168). Refused in TransferScreenTest.
+];
 const ADD_DEALER = 'perfwhole_add_dealer_role';
 const DEALER_ROLE = 'perfwhole_dealer';
 
