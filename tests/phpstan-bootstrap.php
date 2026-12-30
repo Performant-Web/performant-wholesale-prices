@@ -168,5 +168,39 @@ if ( ! class_exists( 'WP_CLI' ) ) {
 		public static function error( $message ) {
 			exit( 1 );
 		}
+
+		/**
+		 * @param string $message
+		 */
+		public static function log( $message ): void {}
+
+		/**
+		 * @param string $message
+		 */
+		public static function warning( $message ): void {}
+
+		/**
+		 * @param string $message
+		 */
+		public static function success( $message ): void {}
+
+		/**
+		 * @param int $code
+		 * @return never
+		 */
+		public static function halt( $code ) {
+			exit( $code );
+		}
+	}
+}
+
+if ( ! function_exists( 'wc_get_product_id_by_sku' ) ) {
+	function wc_get_product_id_by_sku( string $sku ): int {
+		return 0;
+	}
+}
+
+if ( ! function_exists( 'wc_delete_product_transients' ) ) {
+	function wc_delete_product_transients( int $post_id = 0 ): void {
 	}
 }

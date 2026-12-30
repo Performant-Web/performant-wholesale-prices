@@ -11,6 +11,7 @@ use Performant\WholesalePrices\Prices\CartPricing;
 use Performant\WholesalePrices\Prices\Display;
 use Performant\WholesalePrices\Prices\Store;
 use Performant\WholesalePrices\Roles\RoleList;
+use Performant\WholesalePrices\Transfer\Importer;
 use WC_Product_Simple;
 use WC_Product_Variable;
 use WC_Product_Variation;
@@ -129,5 +130,23 @@ class NoWriteTest extends WP_UnitTestCase {
 		$order->save();
 
 		$this->assertSame( $before, $this->snapshot( array( $product->get_id() ) ) );
+	}
+
+	public function test_importing_role_prices_changes_no_price_data() {
+		$product = new WC_Product_Simple();
+		$product->set_regular_price( '100' );
+		$product->set_sale_price( '85' );
+		$product->save();
+		$id     = $product->get_id();
+		$before = $this->snapshot( array( $id ) );
+		$path   = (string) wp_tempnam( 'perfwhole-import' );
+		file_put_contents( $path, "product_id,role,price,breaks\n{$id},wholesale,80,12:72;48:65\n" ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+
+		$result = Importer::run( $path, false );
+		wp_delete_file( $path );
+
+		$this->assertTrue( $result['written'] );
+		$this->assertSame( array( 'wholesale' => '80' ), Store::prices( $id ) );
+		$this->assertSame( $before, $this->snapshot( array( $id ) ) );
 	}
 }
