@@ -73,11 +73,11 @@ Read on 2026-12-25 from the WordPress.org plugin API and plugin pages; no plugin
 | Disable coupons for wholesale customers | v0.1: an owner switch | F7 |
 | *Listed as paid:* quantity-based pricing | v0.1, free | F4 |
 | *Listed as paid:* several wholesale tiers | v0.1, free: one role per tier | F1 |
-| *Listed as paid:* category and global percent pricing | later | §7 |
+| *Listed as paid:* category and global percent pricing | v0.3, free: a percent off the store's price per role, on a category and once globally | §7, §8 F5 |
 | *Listed as paid:* tax controls | not doing: prices follow the store's tax settings; per-customer tax exemption is for a tax plugin | §7 |
 | *Listed as paid:* shipping and payment restrictions | not doing: another job | §7 |
-| *Listed as paid:* minimum order amounts | later | §7 |
-| *Listed as paid:* advanced product visibility | later | §7 |
+| *Listed as paid:* minimum order amounts | not doing: another job, for a separate checkout-rules plugin | §7 |
+| *Listed as paid:* advanced product visibility | later (not in v0.3): hiding a product reaches search, sitemaps, REST, related products and feeds, a larger leak surface than F13; revisit after user feedback | §7 |
 
 ## 5. Search keywords
 
@@ -124,17 +124,17 @@ What v0.1 does, all of it free.
 | Developer function and filters | yes (§9) |
 
 **Not doing (v1), and why:**
-- **Category and global percent rules** (for example "10% off everything for dealers"): later. They add precedence rules and the largest source of surprises; v0.1 states a price per product.
-- **A price per customer** (not per role): later.
-- **Product and category visibility by role:** later. Hiding a product also means search, sitemaps, REST and related-product lists.
-- **A minimum order amount, shipping or payment restrictions:** other jobs (minimum order: later).
+- **Category and global percent rules** (for example "10% off everything for dealers"): not in v0.1, which states a price per product; planned free for v0.3 (decided 2026-12-30, issue #158). A percent off the store's current price per role, set on a product category and once globally in settings. Precedence: a product or variation role price beats a category percent, which beats the global percent; of several categories the lowest result wins (the rule for two dealer roles); a break replaces any of them from its quantity; the result is never above the store's current price (Must never 4). The resolver gains one step per rule and the Price check screen shows it (F11). Worked example to be added to F5 with the build issue.
+- **A price per customer** (not per role): later, after first users' feedback. It needs its own data model and a precedence rule against role prices, and no pain in §3 asks for it. Not built in v0.3.
+- **Product and category visibility by role:** later, not in v0.3; revisit after feedback. Hiding a product also means search, sitemaps, REST and related-product lists.
+- **A minimum order amount, shipping or payment restrictions:** other jobs, for a separate checkout-rules plugin. Not in this plugin.
 - **Per-customer tax exemption:** WooCommerce and tax plugins own it.
-- **Percent-off role prices:** v0.1 takes amounts only, so what the owner types is what the dealer pays.
+- **Percent-off role prices on a product or variation:** not doing: a product's role price is an amount, so what the owner types is what the dealer pays. Percent applies only to the category and global rules above (v0.3).
 - **Product types other than simple and variable:** bundles, subscriptions and others keep their own prices; the readme lists what was tested. Grouped products work through their simple children.
 - **Registration forms, application and approval, order forms:** the owner gives a customer a role in the normal Users screen.
 - **Multi-currency:** a price per currency is not in v0.1; with a currency plugin active the owner is warned (§11).
 - **Orders created in the admin, imports and renewals:** the owner is trusted there (§11).
-- **Editing the break table or prices by CSV:** later.
+- **Editing the break table or prices by CSV:** planned free for v0.3 (decided 2026-12-30, issue #158), export and import: WP-CLI `wp performant-wholesale export|import` and one screen. Import validates every row through `Prices\Store` (the F2 and F4 rules), offers a dry run with a per-row report first, and writes only our own meta (Must never 1). Not in v0.1.
 
 ## 8. User flows and acceptance criteria
 
@@ -332,7 +332,7 @@ For developers: function `perfwhole_get_price( $product, $user_id = null, $quant
 - Versions: `research/PRODUCTION_PROFILE.md` floors and matrix.
 - Runs alongside: WooCommerce with a classic theme and a block theme, Elementor, a page cache (§9 L1), and the sibling plugins below.
 - Multisite: supported per site; network activation behaves as activation on each site; roles and settings are per site.
-- Block editor, classic editor: the product editor is WooCommerce's; the Cart and Checkout blocks and the classic cart and checkout are supported. Shortcodes of our own: none. A block for the break table: later.
+- Block editor, classic editor: the product editor is WooCommerce's; the Cart and Checkout blocks and the classic cart and checkout are supported. Shortcodes of our own: none. A block for the break table: planned free for v0.3 (decided 2026-12-30, issue #158): a dynamic block `performant-wholesale/break-table` that renders the same table and margin lines as F4 and F10 for the entitled viewer only and nothing for anyone else; the automatic table is skipped on a page whose template or content holds the block.
 - WooCommerce: HPOS and the block checkout are declared compatible. Prices are read through the product object.
 - **Request a Quote:** a product it marks quote-only is not priced or sold by this plugin.
 - **Quantity Rules:** a break needs a quantity the step allows (F4, F12); this plugin reads the step through that plugin's own function if it is active.
