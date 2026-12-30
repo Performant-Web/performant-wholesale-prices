@@ -42,6 +42,7 @@ What was tested: a page cache that keys pages by URL and ignores cookies, so it 
 == Changelog ==
 
 = 0.1.0 =
+* WP-CLI: `wp performant-wholesale export` writes role prices and quantity breaks as a CSV file (one row per product or variation and dealer role).
 * In development.
 * A dealer never sees a struck-through list price, even when the store's own sale is lower than their price; the role-price warning on the product screen reads the stored regular price.
 * The mini-cart shows a dealer's break price for each line's quantity, the same as the cart.

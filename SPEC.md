@@ -135,6 +135,7 @@ What v0.1 does, all of it free.
 - **Multi-currency:** a price per currency is not in v0.1; with a currency plugin active the owner is warned (§11).
 - **Orders created in the admin, imports and renewals:** the owner is trusted there (§11).
 - **Editing the break table or prices by CSV:** planned free for v0.3 (decided 2026-12-30, issue #158), export and import: WP-CLI `wp performant-wholesale export|import` and one screen. Import validates every row through `Prices\Store` (the F2 and F4 rules), offers a dry run with a per-row report first, and writes only our own meta (Must never 1). Not in v0.1.
+- **CSV export and import (flow):** columns `product_id`, `parent_id`, `sku`, `name`, `role`, `price`, `breaks` (`12:72;48:65`); one row per item and listed role, items by ID then role order; UTF-8 with BOM; simple, variable (own amount) and variation items, every status but trash and auto-draft; text cells starting `=`, `+`, `-`, `@`, tab or CR get a leading `'`; list prices are not exported. Export (`wp performant-wholesale export [--file=<path>] [--force]`) is built first; import and the screen follow.
 
 ## 8. User flows and acceptance criteria
 
@@ -256,6 +257,7 @@ Terms. A **dealer role** is a role the owner listed in settings. A **role price*
 | 16 | `Admin\Warnings` | Editor warnings and the two Site Health tests (price warnings; a currency switcher is active: registered only when `woocommerce_currency` has a callback) | 2, 3 |
 | 17 | `Api` | `perfwhole_get_price()` and the filters below | 3 |
 | 18 | `Lifecycle` | Requirement check, activation, uninstall, diagnostics | WordPress |
+| 19 | `Transfer\Csv`, `Transfer\Exporter`, `Transfer\Command` | CSV export of role prices and breaks (v0.3): the columns and escaping; the rows, read 200 IDs at a time; `wp performant-wholesale export [--file=<path>] [--force]`, registered only in WP-CLI | 1, 2 |
 
 **Data:**
 
@@ -312,6 +314,7 @@ For developers: function `perfwhole_get_price( $product, $user_id = null, $quant
 | `src/Admin/PriceCheck` | F11 | administrator, shop_manager |
 | `src/Admin/Warnings` | F12 | administrator, shop_manager |
 | `src/Lifecycle` | F1, F12, §14 | administrator |
+| `src/Transfer/Csv`, `Exporter`, `Command` | CSV export and import (§7) | shell user (WP-CLI) |
 
 ## 10. Performance budget
 
