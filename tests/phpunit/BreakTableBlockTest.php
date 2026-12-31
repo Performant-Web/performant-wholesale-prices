@@ -122,4 +122,20 @@ class BreakTableBlockTest extends WP_UnitTestCase {
 		$this->login( 'wholesale' );
 		$this->assertStringContainsString( 'perfwhole-breaks', $this->automatic() );
 	}
+
+	/**
+	 * The quote-only stub defines a class that other tests must not see, so this case runs in its own process.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_block_prints_nothing_for_a_quote_only_product() {
+		require_once __DIR__ . '/fixtures/quote-only-stub.php';
+		$product = $this->simple();
+		\Performant\RequestAQuote\Catalog\QuoteOnly::$ids[] = $product->get_id();
+		$this->login( 'wholesale' );
+		// Without the quote-only check this product would have a two-row table, so the empty result is the check at work.
+		$this->assertSame( '', BreakTable::markup( $product ) );
+		$this->assertSame( '', BreakTableBlock::render_block( array(), '', (object) array( 'context' => array( 'postId' => $product->get_id() ) ) ) );
+	}
 }
