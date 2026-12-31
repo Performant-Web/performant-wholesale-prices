@@ -51,8 +51,8 @@ final class TransferView {
 		}
 		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">';
 		echo '<input type="hidden" name="action" value="' . esc_attr( Transfer::EXPORT_ACTION ) . '">';
-		wp_nonce_field( Transfer::EXPORT_ACTION );
-		submit_button( __( 'Download CSV', 'performant-wholesale-prices-for-woocommerce' ), 'secondary', 'submit', false );
+		self::nonce( Transfer::EXPORT_ACTION );
+		submit_button( __( 'Download CSV', 'performant-wholesale-prices-for-woocommerce' ), 'secondary', 'perfwhole_download', false );
 		echo '</form>';
 	}
 
@@ -62,13 +62,25 @@ final class TransferView {
 	private static function upload_form(): void {
 		echo '<form method="post" enctype="multipart/form-data" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">';
 		echo '<input type="hidden" name="action" value="' . esc_attr( Transfer::IMPORT_ACTION ) . '"><input type="hidden" name="step" value="check">';
-		wp_nonce_field( Transfer::IMPORT_ACTION );
+		self::nonce( Transfer::IMPORT_ACTION );
 		echo '<p><label for="perfwhole_file">' . esc_html__( 'CSV file', 'performant-wholesale-prices-for-woocommerce' ) . '</label> ';
 		echo '<input type="file" id="perfwhole_file" name="perfwhole_file" accept=".csv,text/csv"></p>';
 		/* translators: %s: largest upload size, such as 64 MB. */
 		echo '<p class="description">' . esc_html( sprintf( __( 'Up to %s.', 'performant-wholesale-prices-for-woocommerce' ), size_format( wp_max_upload_size() ) ) ) . '</p>';
-		submit_button( __( 'Check file', 'performant-wholesale-prices-for-woocommerce' ), 'primary', 'submit', false );
+		submit_button( __( 'Check file', 'performant-wholesale-prices-for-woocommerce' ), 'primary', 'perfwhole_check', false );
 		echo '</form>';
+	}
+
+	/**
+	 * A nonce field with no id. The page has three forms, and an id must be unique on a page; the name and the
+	 * check are unchanged, so check_admin_referer() passes for each form.
+	 *
+	 * @param string $action   Nonce action.
+	 * @param bool   $referer  Whether to add the referer field.
+	 */
+	private static function nonce( string $action, bool $referer = true ): void {
+		// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- wp_nonce_field() escapes its own output.
+		echo str_replace( ' id="_wpnonce"', '', (string) wp_nonce_field( $action, '_wpnonce', $referer, false ) );
 	}
 
 	/**
@@ -137,7 +149,7 @@ final class TransferView {
 	private static function actions( string $token, int $changes ): void {
 		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">';
 		echo '<input type="hidden" name="action" value="' . esc_attr( Transfer::IMPORT_ACTION ) . '"><input type="hidden" name="token" value="' . esc_attr( $token ) . '">';
-		wp_nonce_field( Transfer::IMPORT_ACTION );
+		self::nonce( Transfer::IMPORT_ACTION );
 		if ( $changes > 0 ) {
 			/* translators: %d: number of changes. */
 			$label = sprintf( _n( 'Import %d change', 'Import %d changes', $changes, 'performant-wholesale-prices-for-woocommerce' ), $changes );

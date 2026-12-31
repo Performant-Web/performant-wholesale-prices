@@ -158,4 +158,27 @@ class TransferScreenTest extends WP_UnitTestCase {
 		Transfer::cancel( $user, $data['token'] );
 		$this->assertFalse( get_transient( 'perfwhole_import_' . $user ) );
 	}
+
+	public function test_the_screen_prints_no_id_twice_with_or_without_a_report(): void {
+		$user = $this->admin();
+		$id   = $this->simple();
+		$this->assertNoRepeatedId( 'empty state' );
+
+		Transfer::keep( $user, Transfer::check_file( $this->file( self::HEADER . "{$id},0,,,wholesale,80,\n" ), 'p.csv' ) );
+		$this->assertNoRepeatedId( 'report' );
+	}
+
+	/**
+	 * Render the screen and fail, naming each id, when one appears more than once.
+	 *
+	 * @param string $state Which state of the screen, for the failure message.
+	 */
+	private function assertNoRepeatedId( string $state ): void {
+		ob_start();
+		Transfer::render();
+		$html = (string) ob_get_clean();
+		preg_match_all( '/\sid="([^"]*)"/', $html, $matches );
+		$repeated = array_keys( array_filter( array_count_values( $matches[1] ), static fn( int $n ) => $n > 1 ) );
+		$this->assertSame( array(), $repeated, "{$state}: ids printed more than once" );
+	}
 }

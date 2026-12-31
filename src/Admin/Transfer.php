@@ -139,7 +139,8 @@ final class Transfer {
 	}
 
 	/**
-	 * Data rows of a file: its non-empty lines less the header.
+	 * Data rows of a file: its non-empty lines less the header. This counts physical lines, so a quoted cell
+	 * with a newline counts more than once; that can only refuse a file just under the cap, never admit one over it.
 	 *
 	 * @param string $path Readable file.
 	 */
