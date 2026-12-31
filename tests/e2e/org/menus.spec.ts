@@ -8,10 +8,12 @@ const PLUGIN = 'performant-wholesale-prices-for-woocommerce/performant-wholesale
 
 type Entry = { key: string; label: string };
 
-// The two submenus of WooCommerce (SPEC §9): the settings screen (#19) and the price check (#74).
+// The three submenus of WooCommerce (SPEC §9): the settings screen (#19), the price check (#74) and
+// the import and export screen (#168, PR #174).
 const OURS: Entry[] = [
 	{ key: 'admin.php?page=wc-admin → admin.php?page=perfwhole-settings', label: 'Wholesale Prices' },
 	{ key: 'admin.php?page=wc-admin → admin.php?page=perfwhole-price-check', label: 'Wholesale price check' },
+	{ key: 'admin.php?page=wc-admin → admin.php?page=perfwhole-transfer', label: 'Wholesale import and export' },
 ];
 
 async function menuSnapshot( page: Page ): Promise< Entry[] > {
