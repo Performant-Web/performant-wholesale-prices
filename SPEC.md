@@ -252,15 +252,15 @@ Terms. A **dealer role** is a role the owner listed in settings. A **role price*
 | 10 | `Visibility\Schema` | Removes prices from structured data and feeds WooCommerce writes, when hidden | 7 |
 | 11 | `Coupons\DealerSwitch` | Refuses coupons for dealer roles when the switch is off | 1 |
 | 12 | `Storefront\BreakTable` | The "Buy more, pay less" table and the margin lines; the variation script; no automatic table where the block is placed | 3 |
-| 21 | `Storefront\BreakTableBlock` | The dynamic block `performant-wholesale/break-table` (v0.3): renders the same table and margin lines for the entitled viewer only; the editor shows a static placeholder | 12, 7 |
 | 13 | `Admin\ProductFields` (with `Admin\VariationFields` for each variation and `Admin\FieldMessages`, the rejection texts) | The role, break and list price fields on the product and on each variation, saved with nonce and capability | 2 |
 | 14 | `Admin\Settings` | The one settings screen (with `Admin\SettingsHelp`, the how-prices-combine text) | 1 |
 | 15 | `Admin\PriceCheck` (with `Admin\PriceCheckText`, the step texts) | The price check screen | 3 |
 | 16 | `Admin\Warnings` | Editor warnings and the two Site Health tests (price warnings; a currency switcher is active: registered only when `woocommerce_currency` has a callback) | 2, 3 |
 | 17 | `Api` | `perfwhole_get_price()` and the filters below | 3 |
 | 18 | `Lifecycle` | Requirement check, activation, uninstall, diagnostics | WordPress |
-| 20 | `Admin\Transfer` (with `Admin\TransferView`, the markup) | The WooCommerce → Wholesale import and export screen (v0.3, `manage_woocommerce`): a nonce-checked CSV download (`admin-post.php?action=perfwhole_export`); upload, dry-run report (files over 5,000 data rows refused, the upload read from PHP's temporary file and never stored in uploads), then "Import N changes" written from the transient `perfwhole_import_{user_id}` (one hour), which Cancel and a finished import delete (`admin-post.php?action=perfwhole_import`, step check, confirm or cancel) | 1, 2 |
 | 19 | `Transfer\Csv`, `Transfer\Exporter`, `Transfer\Importer` (with `Transfer\ImportRow`, one row's item and changes), `Transfer\Command` | CSV export and import of role prices and breaks (v0.3): the columns and escaping; the rows, read 200 IDs at a time; import read row by row, every row validated through `Prices\Store`, all or nothing; `wp performant-wholesale export [--file=<path>] [--force]` and `wp performant-wholesale import <file> [--dry-run] [--format=table\|csv\|json]`, registered only in WP-CLI | 1, 2 |
+| 20 | `Admin\Transfer` (with `Admin\TransferView`, the markup) | The WooCommerce → Wholesale import and export screen (v0.3, `manage_woocommerce`): a nonce-checked CSV download (`admin-post.php?action=perfwhole_export`); upload, dry-run report (files over 5,000 data rows refused, the upload read from PHP's temporary file and never stored in uploads), then "Import N changes" written from the transient `perfwhole_import_{user_id}` (one hour), which Cancel and a finished import delete (`admin-post.php?action=perfwhole_import`, step check, confirm or cancel) | 1, 2 |
+| 21 | `Storefront\BreakTableBlock` | The dynamic block `performant-wholesale/break-table` (v0.3): renders the same table and margin lines for the entitled viewer only; the editor shows a static placeholder | 12, 7 |
 
 **Data:**
 
