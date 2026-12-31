@@ -30,6 +30,8 @@ class ExportTest extends WP_UnitTestCase {
 
 	public function tear_down() {
 		delete_option( RoleList::OPTION );
+		delete_option( 'woocommerce_price_decimal_sep' );
+		delete_option( 'woocommerce_price_thousand_sep' );
 		remove_role( 'wholesale' );
 		remove_role( 'vip' );
 		parent::tear_down();
@@ -151,8 +153,6 @@ class ExportTest extends WP_UnitTestCase {
 		$id = $this->simple( 'D-1' );
 		Store::save_prices( $id, array( 'wholesale' => '80.5' ) );
 		$this->assertStringContainsString( ',wholesale,80.5,', $this->export() );
-		delete_option( 'woocommerce_price_decimal_sep' );
-		delete_option( 'woocommerce_price_thousand_sep' );
 	}
 
 	public function test_no_listed_role_means_no_rows(): void {
