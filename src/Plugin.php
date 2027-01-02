@@ -78,6 +78,7 @@ final class Plugin {
 			Admin\Settings::register();
 			Admin\ProductFields::register();
 			Admin\VariationFields::register();
+			Admin\CategoryFields::register();
 			Admin\PriceCheck::register();
 			Admin\Transfer::register();
 			Admin\Warnings::register();

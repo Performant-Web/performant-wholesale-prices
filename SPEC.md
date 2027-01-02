@@ -275,6 +275,7 @@ Terms. A **dealer role** is a role the owner listed in settings. A **role price*
 | 20 | `Admin\Transfer` (with `Admin\TransferView`, the markup) | The WooCommerce → Wholesale import and export screen (v0.3, `manage_woocommerce`): a nonce-checked CSV download (`admin-post.php?action=perfwhole_export`); upload, dry-run report (files over 5,000 data rows refused, the upload read from PHP's temporary file and never stored in uploads), then "Import N changes" written from the transient `perfwhole_import_{user_id}` (one hour), which Cancel and a finished import delete (`admin-post.php?action=perfwhole_import`, step check, confirm or cancel) | 1, 2 |
 | 21 | `Storefront\BreakTableBlock` | The dynamic block `performant-wholesale/break-table` (v0.3): renders the same table and margin lines for the entitled viewer only; the editor shows a static placeholder | 12, 7 |
 | 22 | `Prices\Rules` | Reads, validates and writes the category and global percents per role (v0.3) and works out the percent price for a product and role | WordPress |
+| 23 | `Admin\CategoryFields` | The "Wholesale percent off" field per listed dealer role on the product category add and edit screens (v0.3): registered on the admin side only; own nonce, `manage_product_terms`; blank removes a role, a bad value keeps the stored one and the message shows on the next load of the category screen; unlisted roles stay stored | 1, 22 |
 
 **Data:**
 
@@ -323,6 +324,7 @@ For developers: function `perfwhole_get_price( $product, $user_id = null, $quant
 | --- | --- | --- |
 | `src/Roles/RoleList`, `src/Admin/Settings` | F1, F7, F8 | administrator |
 | `src/Prices/Store`, `src/Admin/ProductFields`, `src/Admin/VariationFields` | F2, F3, F4, F10 | administrator, shop_manager |
+| `src/Admin/CategoryFields` | F5 | administrator, shop_manager |
 | `src/Prices/Resolver`, `src/Prices/Rules`, `src/Api` | F5, F11 | administrator, shop_manager, dealer |
 | `src/Prices/Display`, `src/Storefront/BreakTable` | F3, F4, F5, F10 | guest, dealer |
 | `src/Prices/CartPricing` | F4, F6 | guest, dealer |
