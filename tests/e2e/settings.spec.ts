@@ -8,6 +8,7 @@ const PLUGIN = 'performant-wholesale-prices-for-woocommerce';
 function resetRoles(): void {
 	wpCli( 'role delete perfwhole_dealer' );
 	wpCli( 'option delete perfwhole_roles' );
+	wpCli( 'option delete perfwhole_global_percent' );
 }
 
 test.describe( 'Settings: dealer roles', () => {
@@ -34,10 +35,13 @@ test.describe( 'Settings: dealer roles', () => {
 		await expect( roles.getByLabel( 'Dealer', { exact: true } ) ).toBeChecked();
 
 		await roles.getByLabel( 'Customer', { exact: true } ).check();
+		const percent = page.locator( '#perfwhole-percent-perfwhole_dealer' );
+		await percent.fill( '10' );
 		await page.getByRole( 'button', { name: 'Save Changes' } ).click();
 
 		await admin.visitAdminPage( 'admin.php', 'page=perfwhole-settings' );
 		await expect( roles.getByLabel( 'Dealer', { exact: true } ) ).toBeChecked();
 		await expect( roles.getByLabel( 'Customer', { exact: true } ) ).toBeChecked();
+		await expect( page.locator( '#perfwhole-percent-perfwhole_dealer' ) ).toHaveValue( '10' );
 	} );
 } );

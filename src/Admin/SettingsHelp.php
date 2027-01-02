@@ -24,6 +24,7 @@ final class SettingsHelp {
 				<li><?php echo esc_html( $rule ); ?></li>
 			<?php endforeach; ?>
 		</ol>
+		<p><?php echo esc_html( __( 'Order: quantity break, role price on the product, category percent, percent for every product; never above the store\'s current price.', 'performant-wholesale-prices-for-woocommerce' ) ); ?></p>
 		<p><?php echo esc_html( __( 'Example: regular price 100, sale price 85, Wholesale price 80, Wholesale break from 12: 72.', 'performant-wholesale-prices-for-woocommerce' ) ); ?></p>
 		<table class="widefat striped">
 			<thead><tr>

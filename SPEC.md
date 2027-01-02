@@ -266,7 +266,7 @@ Terms. A **dealer role** is a role the owner listed in settings. A **role price*
 | 11 | `Coupons\DealerSwitch` | Refuses coupons for dealer roles when the switch is off | 1 |
 | 12 | `Storefront\BreakTable` | The "Buy more, pay less" table and the margin lines; the variation script; no automatic table where the block is placed | 3 |
 | 13 | `Admin\ProductFields` (with `Admin\VariationFields` for each variation and `Admin\FieldMessages`, the rejection texts) | The role, break and list price fields on the product and on each variation, saved with nonce and capability | 2 |
-| 14 | `Admin\Settings` | The one settings screen (with `Admin\SettingsHelp`, the how-prices-combine text) | 1 |
+| 14 | `Admin\Settings` | The one settings screen (with `Admin\SettingsHelp`, the how-prices-combine text, and `Admin\GlobalPercentFields`, the "Percent off for every product" field per listed dealer role, v0.3: saved through the same form; a bad value keeps the saved one and names the role) | 1 |
 | 15 | `Admin\PriceCheck` (with `Admin\PriceCheckText`, the step texts) | The price check screen | 3 |
 | 16 | `Admin\Warnings` | Editor warnings and the two Site Health tests (price warnings; a currency switcher is active: registered only when `woocommerce_currency` has a callback) | 2, 3 |
 | 17 | `Api` | `perfwhole_get_price()` and the filters below | 3 |

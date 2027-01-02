@@ -9,6 +9,7 @@ namespace Performant\WholesalePrices\Admin;
 
 use Performant\WholesalePrices\Coupons\DealerSwitch;
 use Performant\WholesalePrices\Lifecycle;
+use Performant\WholesalePrices\Prices\Rules;
 use Performant\WholesalePrices\Roles\RoleList;
 use Performant\WholesalePrices\Visibility\Gate;
 
@@ -106,6 +107,15 @@ final class Settings {
 				'type'              => 'array',
 				'default'           => array(),
 				'sanitize_callback' => array( RoleList::class, 'sanitize' ),
+			)
+		);
+		register_setting(
+			'perfwhole',
+			Rules::OPTION_GLOBAL,
+			array(
+				'type'              => 'array',
+				'default'           => array(),
+				'sanitize_callback' => array( GlobalPercentFields::class, 'sanitize' ),
 			)
 		);
 		// Read only by uninstall.php (SPEC §14).
@@ -229,6 +239,7 @@ final class Settings {
 						<p class="description"><?php esc_html_e( 'Customers with a ticked role get that role\'s prices.', 'performant-wholesale-prices-for-woocommerce' ); ?></p>
 					</fieldset></td>
 				</tr></table>
+				<?php GlobalPercentFields::render(); ?>
 				<?php SettingsHelp::render(); ?>
 				<table class="form-table" role="presentation"><tr>
 					<th scope="row"><?php esc_html_e( 'Coupons', 'performant-wholesale-prices-for-woocommerce' ); ?></th>

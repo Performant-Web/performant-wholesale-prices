@@ -7,8 +7,10 @@
 
 namespace Performant\WholesalePrices\Tests;
 
+use Performant\WholesalePrices\Admin\GlobalPercentFields;
 use Performant\WholesalePrices\Admin\Settings;
 use Performant\WholesalePrices\Coupons\DealerSwitch;
+use Performant\WholesalePrices\Prices\Rules;
 use Performant\WholesalePrices\Roles\RoleList;
 use Performant\WholesalePrices\Visibility\Gate;
 use WP_UnitTestCase;
@@ -42,6 +44,7 @@ class SettingsSaveTest extends WP_UnitTestCase {
 		}
 		unset( $_REQUEST['_wpnonce'] );
 		wp_set_current_user( 0 );
+		remove_role( 'wholesale' );
 		parent::tear_down();
 	}
 
@@ -85,6 +88,38 @@ class SettingsSaveTest extends WP_UnitTestCase {
 		$admin = $this->make_user( 'administrator' );
 		wp_set_current_user( $admin );
 		$this->assertTrue( $this->save_allowed( wp_create_nonce( self::ACTION ) ), 'control: administrator, valid nonce: allowed' );
+	}
+
+	public function test_a_global_percent_for_a_listed_role_is_kept() {
+		$this->add_wholesale();
+		$this->assertSame( array( 'wholesale' => '10' ), GlobalPercentFields::sanitize( array( 'wholesale' => '10' ) ) );
+	}
+
+	public function test_an_invalid_global_percent_keeps_the_previous_value_and_names_the_role() {
+		$this->add_wholesale();
+		update_option( Rules::OPTION_GLOBAL, array( 'wholesale' => '5' ) );
+		foreach ( array( '100', '0', 'abc' ) as $bad ) {
+			$this->assertSame( array( 'wholesale' => '5' ), GlobalPercentFields::sanitize( array( 'wholesale' => $bad ) ), $bad );
+		}
+		$messages = array_column( get_settings_errors( 'perfwhole_global_percent' ), 'message' );
+		$this->assertContains( 'Wholesale: enter a percent above 0 and below 100, with up to 2 decimals.', $messages );
+		delete_option( Rules::OPTION_GLOBAL );
+	}
+
+	public function test_a_blank_global_percent_removes_the_role() {
+		$this->add_wholesale();
+		$this->assertSame( array(), GlobalPercentFields::sanitize( array( 'wholesale' => '' ) ) );
+	}
+
+	public function test_a_role_not_listed_is_dropped_from_the_global_percents() {
+		$this->add_wholesale();
+		$this->assertSame( array(), GlobalPercentFields::sanitize( array( 'retailer' => '10' ) ) );
+	}
+
+	private function add_wholesale(): void {
+		if ( ! get_role( 'wholesale' ) ) {
+			add_role( 'wholesale', 'Wholesale' );
+		}
 	}
 
 	/**
@@ -136,6 +171,7 @@ class SettingsSaveTest extends WP_UnitTestCase {
 			Gate::ROLES_OPTION,
 			Gate::LOGIN_OPTION,
 			Gate::DENIED_OPTION,
+			Rules::OPTION_GLOBAL,
 		);
 	}
 
