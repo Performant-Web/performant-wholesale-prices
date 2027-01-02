@@ -7,7 +7,6 @@
 
 namespace Performant\WholesalePrices\Tests;
 
-use Performant\WholesalePrices\Admin\GlobalPercentFields;
 use Performant\WholesalePrices\Admin\Settings;
 use Performant\WholesalePrices\Coupons\DealerSwitch;
 use Performant\WholesalePrices\Prices\Rules;
@@ -34,6 +33,8 @@ class SettingsSaveTest extends WP_UnitTestCase {
 		update_option( Settings::KEEP, 'no' );
 		update_option( DealerSwitch::OPTION, 'no' );
 		update_option( Gate::MODE_OPTION, 'everyone' );
+		// admin_init does this on a real screen; the tests never fire it, so register the sanitize callbacks here.
+		Settings::register_setting();
 	}
 
 	public function tear_down() {
@@ -90,30 +91,39 @@ class SettingsSaveTest extends WP_UnitTestCase {
 		$this->assertTrue( $this->save_allowed( wp_create_nonce( self::ACTION ) ), 'control: administrator, valid nonce: allowed' );
 	}
 
-	public function test_a_global_percent_for_a_listed_role_is_kept() {
+	/**
+	 * The global percent tests save through update_option(), which runs the registered sanitize
+	 * callback (the same path options.php takes), then read the option back from the database.
+	 */
+	public function test_a_global_percent_for_a_listed_role_is_saved() {
 		$this->add_wholesale();
-		$this->assertSame( array( 'wholesale' => '10' ), GlobalPercentFields::sanitize( array( 'wholesale' => '10' ) ) );
+		update_option( Rules::OPTION_GLOBAL, array( 'wholesale' => '10' ) );
+		$this->assertSame( array( 'wholesale' => '10' ), get_option( Rules::OPTION_GLOBAL ) );
 	}
 
 	public function test_an_invalid_global_percent_keeps_the_previous_value_and_names_the_role() {
 		$this->add_wholesale();
 		update_option( Rules::OPTION_GLOBAL, array( 'wholesale' => '5' ) );
 		foreach ( array( '100', '0', 'abc' ) as $bad ) {
-			$this->assertSame( array( 'wholesale' => '5' ), GlobalPercentFields::sanitize( array( 'wholesale' => $bad ) ), $bad );
+			update_option( Rules::OPTION_GLOBAL, array( 'wholesale' => $bad ) );
+			$this->assertSame( array( 'wholesale' => '5' ), get_option( Rules::OPTION_GLOBAL ), "saved $bad" );
 		}
 		$messages = array_column( get_settings_errors( 'perfwhole_global_percent' ), 'message' );
 		$this->assertContains( 'Wholesale: enter a percent above 0 and below 100, with up to 2 decimals.', $messages );
-		delete_option( Rules::OPTION_GLOBAL );
 	}
 
 	public function test_a_blank_global_percent_removes_the_role() {
 		$this->add_wholesale();
-		$this->assertSame( array(), GlobalPercentFields::sanitize( array( 'wholesale' => '' ) ) );
+		update_option( Rules::OPTION_GLOBAL, array( 'wholesale' => '10' ) );
+		update_option( Rules::OPTION_GLOBAL, array( 'wholesale' => '' ) );
+		$this->assertSame( array(), get_option( Rules::OPTION_GLOBAL ) );
 	}
 
 	public function test_a_role_not_listed_is_dropped_from_the_global_percents() {
 		$this->add_wholesale();
-		$this->assertSame( array(), GlobalPercentFields::sanitize( array( 'retailer' => '10' ) ) );
+		update_option( Rules::OPTION_GLOBAL, array( 'wholesale' => '10' ) );
+		update_option( Rules::OPTION_GLOBAL, array( 'retailer' => '10' ) );
+		$this->assertSame( array(), get_option( Rules::OPTION_GLOBAL ) );
 	}
 
 	private function add_wholesale(): void {
