@@ -46,6 +46,7 @@ What was tested: a page cache that keys pages by URL and ignores cookies, so it 
 * Prices for dealers now refresh when a percent or a category percent changes, and the product editor warns when a quantity break is not below the category or global percent price.
 * WP-CLI: `wp performant-wholesale export` writes role prices and quantity breaks as a CSV file (one row per product or variation and dealer role).
 * WooCommerce → Wholesale import and export: download the CSV, upload an edited file and read the per-row report; nothing changes until you press Import. Files over 5,000 rows need WP-CLI.
+* Uninstall also removes the percent rules and any unfinished import, unless "Keep data on uninstall" is ticked; categories are kept. Copy diagnostics counts the roles with a percent for every product and the categories with a percent, without any percent or category name.
 
 = 0.1.0 =
 * WP-CLI: `wp performant-wholesale import <file> [--dry-run]` reads that file back. Every row is checked first (role, price, breaks, product); if any row has an error nothing is written. The report lists each row's change.
@@ -67,7 +68,7 @@ What was tested: a page cache that keys pages by URL and ignores cookies, so it 
 * WooCommerce → Wholesale price check: pick a product or variation, a role or "Visitor" and a quantity to see the price and every step behind it; read-only, for shop managers.
 * Copy diagnostics: a plain-text block in Site Health → Info (so "Copy site info" includes it) and on the WooCommerce → Wholesale Prices screen, with versions, settings and counts for a support request; it holds no product names, customers, prices or texts and nothing is sent anywhere.
 * Product and variation screens: after saving, a warning for a role price above the regular price, a quantity break that is not below the price before it or that Quantity Rules does not allow, and a list price not above a dealer price; values are kept as typed.
-* Uninstall: deleting the plugin removes its settings, role prices, breaks, list prices and cached price ranges, on every site of a network; tick "Keep data on uninstall" on WooCommerce → Wholesale Prices to keep them. Products, orders, the store's prices and the Dealer role are never removed.
+* Uninstall: deleting the plugin removes its settings, role prices, breaks, list prices, percent rules, cached price ranges and unfinished imports, on every site of a network; tick "Keep data on uninstall" on WooCommerce → Wholesale Prices to keep them. Products, categories, orders, the store's prices and the Dealer role are never removed.
 * Tools → Site Health: a test lists up to 20 products with a price warning, each with a link, and a second test warns when a currency switcher is active, because role prices are in the base currency.
 * Dealers never see a list price struck through: on the product page and in a variable product's variation data, their own price is the regular price, so no "Was" price is shown.
 * A visitor's Store API checkout when prices are hidden is refused, and the hidden products are removed from their cart first, so a cart made before the setting changed is never ordered.

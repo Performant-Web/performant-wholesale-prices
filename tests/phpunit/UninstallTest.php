@@ -7,6 +7,7 @@
 
 namespace Performant\WholesalePrices\Tests;
 
+use Performant\WholesalePrices\Prices\Rules;
 use Performant\WholesalePrices\Prices\Store;
 use WP_UnitTestCase;
 
@@ -28,6 +29,17 @@ class UninstallTest extends WP_UnitTestCase {
 		update_post_meta( $product, Store::META_BREAKS, array( 'wholesaler' => array( array( 12, '7.00' ) ) ) );
 		update_post_meta( $product, Store::META_LIST_PRICE, '10.00' );
 		return $product;
+	}
+
+	/**
+	 * Put the v0.3 percent rules and an import transient in the site; return the category that holds a percent.
+	 */
+	private function store_percent_data(): int {
+		$category = self::factory()->term->create( array( 'taxonomy' => 'product_cat' ) );
+		Rules::save_global( array( 'wholesaler' => '10' ) );
+		Rules::save_category( $category, array( 'wholesaler' => '15' ) );
+		set_transient( 'perfwhole_import_1', array( 'rows' => array() ), HOUR_IN_SECONDS );
+		return $category;
 	}
 
 	/**
@@ -67,5 +79,41 @@ class UninstallTest extends WP_UnitTestCase {
 		$this->assertSame( array( 'wholesaler' ), get_option( 'perfwhole_roles' ) );
 		$this->assertSame( 'logged_in', get_option( 'perfwhole_visibility' ) );
 		$this->assertSame( '10.00', get_post_meta( $product, Store::META_LIST_PRICE, true ) );
+	}
+
+	public function test_uninstall_removes_the_percent_rules_and_the_import_transient() {
+		$category = $this->store_percent_data();
+
+		$this->uninstall();
+
+		$this->assertFalse( get_option( Rules::OPTION_GLOBAL ) );
+		$this->assertFalse( get_option( Rules::OPTION_CATEGORIES ) );
+		$this->assertSame( '', get_term_meta( $category, Rules::META_CATEGORY, true ) );
+		$this->assertFalse( get_transient( 'perfwhole_import_1' ) );
+		$this->assertSame( array(), $this->import_rows(), 'No import transient or timeout row is left.' );
+		$this->assertInstanceOf( \WP_Term::class, get_term( $category, 'product_cat' ), 'The category itself is never touched.' );
+	}
+
+	public function test_uninstall_keeps_the_percent_rules_when_keep_data_is_ticked() {
+		$category = $this->store_percent_data();
+		update_option( 'perfwhole_keep_data', 'yes' );
+
+		$this->uninstall();
+
+		$this->assertSame( array( 'wholesaler' => '10' ), get_option( Rules::OPTION_GLOBAL ) );
+		$this->assertSame( array( $category ), get_option( Rules::OPTION_CATEGORIES ) );
+		$this->assertSame( array( 'wholesaler' => '15' ), get_term_meta( $category, Rules::META_CATEGORY, true ) );
+		$this->assertIsArray( get_transient( 'perfwhole_import_1' ) );
+	}
+
+	/**
+	 * The perfwhole_import_ transient and timeout rows on the current site.
+	 *
+	 * @return string[]
+	 */
+	private function import_rows(): array {
+		global $wpdb;
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- reads the rows uninstall deletes with SQL.
+		return $wpdb->get_col( $wpdb->prepare( "SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s", '%' . $wpdb->esc_like( 'perfwhole_import_' ) . '%' ) );
 	}
 }
