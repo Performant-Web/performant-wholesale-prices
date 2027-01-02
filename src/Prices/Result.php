@@ -27,7 +27,7 @@ final class Result {
 	public $role;
 
 	/**
-	 * Where the price came from: store, role or break.
+	 * Where the price came from: store, role, break, category or global.
 	 *
 	 * @var string
 	 */
@@ -37,7 +37,7 @@ final class Result {
 	 * The rules in the order they ran.
 	 *
 	 * @var array
-	 * @phpstan-var list<array{rule: string, role: string|null, amount: string, applied: bool}>
+	 * @phpstan-var list<array{rule: string, role: string|null, amount: string, applied: bool, term_id?: int}>
 	 */
 	public $steps;
 
@@ -46,9 +46,9 @@ final class Result {
 	 *
 	 * @param string      $price  Unit price.
 	 * @param string|null $role   Winning role.
-	 * @param string      $source store|role|break.
+	 * @param string      $source store, role, break, category or global.
 	 * @param array       $steps  Steps, see the class property.
-	 * @phpstan-param list<array{rule: string, role: string|null, amount: string, applied: bool}> $steps
+	 * @phpstan-param list<array{rule: string, role: string|null, amount: string, applied: bool, term_id?: int}> $steps
 	 */
 	public function __construct( string $price, ?string $role, string $source, array $steps ) {
 		$this->price  = $price;

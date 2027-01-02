@@ -176,6 +176,19 @@ Terms. A **dealer role** is a role the owner listed in settings. A **role price*
    | Wholesale customer, sale price 70 | 12 | 70 | The sale price is lower than the break: the lower applies |
    | Wholesale customer, role price set to 120 | 1 | 85 | A role price above the store's current price is ignored (Must never 4) |
 
+   Category and global percents (v0.3, §7). The order per role: a break reached at the quantity, then the product or variation role price, then the category percent, then the global percent; a break or role price above the store's current price is ignored as if blank and the next rule is tried. A percent is taken off the store's current price (a running sale is the base) and rounded half up to the store's price decimals, as WooCommerce rounds (filter `perfwhole_percent_price_rounded`). A variation uses its parent's categories; a percent on a category applies to products in its subcategories; of several matching categories the lowest result wins. A category percent beats the global percent even when the global would be lower.
+
+   Worked example: regular 100, sale 85, Wholesale global 5%, category "Tools" Wholesale 10%, Wholesale break "from 12: 72", product in Tools, no role price.
+
+   | Who | Quantity | Price per unit | Why |
+   | --- | --- | --- | --- |
+   | Wholesale customer | 1 | 76.50 | 10% off the store's current price 85 (category beats global) |
+   | Wholesale customer | 12 | 72 | The break replaces the percent |
+   | Wholesale customer, product not in Tools | 1 | 80.75 | 5% off 85 (global) |
+   | Wholesale customer, role price 80 on the product | 1 | 80 | A role price beats a category percent |
+   | Wholesale customer, sale price 70 | 1 | 63 | 10% off 70 |
+   | Visitor | 1 | 85 | No rule applies |
+
    Coupons apply to this price afterwards (F7).
    - [ ] Given the table above, when each row is run in PHPUnit and in the browser, then the shop price, product page price, cart price, order line price and the displayed total agree with it.
    - [ ] Given the scheduled change of a regular or sale price (for example by Scheduled Prices), when the date passes, then the next page load uses the new store price: no copy of a store price is stored by this plugin.
@@ -242,7 +255,7 @@ Terms. A **dealer role** is a role the owner listed in settings. A **role price*
 | --- | --- | --- | --- |
 | 1 | `Roles\RoleList` | The listed dealer roles; the optional Dealer role button; which listed roles a user has | WordPress |
 | 2 | `Prices\Store` | Reads and writes role prices, breaks and list price (post meta on products and variations) | WordPress |
-| 3 | `Prices\Resolver` | The one function that works out a unit price: store price, role price, break, sale, cap (F5) and the steps that explain it | 1, 2 |
+| 3 | `Prices\Resolver` | The one function that works out a unit price: store price, break, role price, category and global percent, sale, cap (F5) and the steps that explain it | 1, 2, 22 |
 | 4 | `Prices\Display` | Applies the resolver to WooCommerce's price filters for products, variations, ranges and price HTML | 3 |
 | 5 | `Prices\CartPricing` | Prices cart lines by quantity in memory (`set_price` on the cart's product object), on the classic cart and the Store API | 3 |
 | 6 | `Prices\Cache` | Cache-busting for variable prices and the headers and constant for dealer pages | 1, 4 |
@@ -261,6 +274,7 @@ Terms. A **dealer role** is a role the owner listed in settings. A **role price*
 | 19 | `Transfer\Csv`, `Transfer\Exporter`, `Transfer\Importer` (with `Transfer\ImportRow`, one row's item and changes), `Transfer\Command` | CSV export and import of role prices and breaks (v0.3): the columns and escaping; the rows, read 200 IDs at a time; import read row by row, every row validated through `Prices\Store`, all or nothing; `wp performant-wholesale export [--file=<path>] [--force]` and `wp performant-wholesale import <file> [--dry-run] [--format=table\|csv\|json]`, registered only in WP-CLI | 1, 2 |
 | 20 | `Admin\Transfer` (with `Admin\TransferView`, the markup) | The WooCommerce → Wholesale import and export screen (v0.3, `manage_woocommerce`): a nonce-checked CSV download (`admin-post.php?action=perfwhole_export`); upload, dry-run report (files over 5,000 data rows refused, the upload read from PHP's temporary file and never stored in uploads), then "Import N changes" written from the transient `perfwhole_import_{user_id}` (one hour), which Cancel and a finished import delete (`admin-post.php?action=perfwhole_import`, step check, confirm or cancel) | 1, 2 |
 | 21 | `Storefront\BreakTableBlock` | The dynamic block `performant-wholesale/break-table` (v0.3): renders the same table and margin lines for the entitled viewer only; the editor shows a static placeholder | 12, 7 |
+| 22 | `Prices\Rules` | Reads, validates and writes the category and global percents per role (v0.3) and works out the percent price for a product and role | WordPress |
 
 **Data:**
 
@@ -273,6 +287,8 @@ Terms. A **dealer role** is a role the owner listed in settings. A **role price*
 | Role prices | post meta `_perfwhole_prices` (role → price) on products and variations | none | Same |
 | Quantity breaks | post meta `_perfwhole_breaks` (role → list of quantity and price) | none | Same |
 | List price | post meta `_perfwhole_list_price` | none | Same |
+| Global percent per role (v0.3) | option `perfwhole_global_percent` (role → percent), autoloaded | not set | Same |
+| Category percent per role (v0.3) | term meta `_perfwhole_cat_percent` on `product_cat` terms (role → percent), with the autoloaded option `perfwhole_cat_percent_terms` listing those terms, so a store without category percents reads no categories | none | Same |
 | The Dealer role | a WordPress role `perfwhole_dealer`, created only by the button | not created | **No:** users may hold it; the owner deletes it in their role tool (§14) |
 | Keep data on uninstall | option `perfwhole_keep_data` | off | Yes |
 
@@ -297,7 +313,7 @@ No custom tables and no cron. A transient `perfwhole_vp_{hash}` per variable pro
 
 **Hooks and REST:** no REST routes of ours. WooCommerce hooks to verify against the current release before use (§15 item 1): `woocommerce_product_get_price`, `woocommerce_product_variation_get_price`, `woocommerce_variation_prices_price` and `woocommerce_get_variation_prices_hash`, `woocommerce_get_price_html`, `woocommerce_available_variation`, `woocommerce_before_calculate_totals`, `woocommerce_add_to_cart_validation`, `woocommerce_coupon_is_valid`, `woocommerce_structured_data_product_offer`, `woocommerce_rest_prepare_product_object`, and the Store API's own filters and `woocommerce_store_api_add_to_cart_data` (§15 item 1).
 
-For developers: function `perfwhole_get_price( $product, $user_id = null, $quantity = 1 )` returning the unit price and the steps; filters `perfwhole_user_roles` (the dealer roles of a user; Purchase Orders or another plugin may add), `perfwhole_can_see_prices` (bool, user), `perfwhole_price` (the result), `perfwhole_message` (the displayed texts).
+For developers: function `perfwhole_get_price( $product, $user_id = null, $quantity = 1 )` returning the unit price and the steps; filters `perfwhole_user_roles` (the dealer roles of a user; Purchase Orders or another plugin may add), `perfwhole_can_see_prices` (bool, user), `perfwhole_price` (the result), `perfwhole_percent_price_rounded` (a category or global percent price after rounding), `perfwhole_message` (the displayed texts).
 
 **Admin UI:** the settings, the "Price check" and the "Wholesale import and export" screens, all submenus of WooCommerce; fields in Product data (General tab and each variation); one Site Health test; editor warnings. Empty state of the settings: "No roles chosen. Prices are the store's own for everyone." No notices outside these screens.
 
@@ -307,7 +323,7 @@ For developers: function `perfwhole_get_price( $product, $user_id = null, $quant
 | --- | --- | --- |
 | `src/Roles/RoleList`, `src/Admin/Settings` | F1, F7, F8 | administrator |
 | `src/Prices/Store`, `src/Admin/ProductFields`, `src/Admin/VariationFields` | F2, F3, F4, F10 | administrator, shop_manager |
-| `src/Prices/Resolver`, `src/Api` | F5, F11 | administrator, shop_manager, dealer |
+| `src/Prices/Resolver`, `src/Prices/Rules`, `src/Api` | F5, F11 | administrator, shop_manager, dealer |
 | `src/Prices/Display`, `src/Storefront/BreakTable` | F3, F4, F5, F10 | guest, dealer |
 | `src/Prices/CartPricing` | F4, F6 | guest, dealer |
 | `src/Prices/Cache` | F13 | guest, dealer |

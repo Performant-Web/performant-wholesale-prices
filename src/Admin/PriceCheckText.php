@@ -7,6 +7,7 @@
 
 namespace Performant\WholesalePrices\Admin;
 
+use Performant\WholesalePrices\Prices\Rules;
 use Performant\WholesalePrices\Prices\Store;
 use WC_Product;
 
@@ -107,7 +108,7 @@ final class PriceCheckText {
 	 * One step of the explanation as a line of HTML.
 	 *
 	 * @param array $step A resolver step.
-	 * @phpstan-param array{rule: string, role: string|null, amount: string, applied: bool} $step
+	 * @phpstan-param array{rule: string, role: string|null, amount: string, applied: bool, term_id?: int} $step
 	 */
 	public static function step_text( array $step ): string {
 		$amount = wp_strip_all_tags( wc_price( (float) $step['amount'] ) );
@@ -133,6 +134,10 @@ final class PriceCheckText {
 				/* translators: 1: role, 2: price */
 				$text = sprintf( __( 'Ignored: the %1$s price %2$s is above the store\'s current price.', 'performant-wholesale-prices-for-woocommerce' ), $role, $amount );
 				break;
+			case 'category':
+			case 'global':
+				$text = self::percent_text( $step, $amount );
+				break;
 			case 'quote-only':
 				$text = __( 'Not priced by this plugin: Request a Quote marks this product quote-only.', 'performant-wholesale-prices-for-woocommerce' );
 				break;
@@ -141,5 +146,32 @@ final class PriceCheckText {
 				$text = sprintf( __( 'Applied: a filter asked for more than the store price, so the store price %s is used.', 'performant-wholesale-prices-for-woocommerce' ), $amount );
 		}
 		return esc_html( $text );
+	}
+
+	/**
+	 * A category or global percent step as plain text: "Category "Tools": 10% off, 76.50".
+	 *
+	 * @param array  $step   A resolver step with rule category or global.
+	 * @param string $amount The step's price as plain text.
+	 * @phpstan-param array{rule: string, role: string|null, amount: string, applied: bool, term_id?: int} $step
+	 */
+	private static function percent_text( array $step, string $amount ): string {
+		$role    = (string) $step['role'];
+		$percent = '';
+		if ( 'category' === $step['rule'] ) {
+			$term    = get_term( (int) ( $step['term_id'] ?? 0 ), 'product_cat' );
+			$name    = $term instanceof \WP_Term ? $term->name : '';
+			$percent = Rules::category_percents( (int) ( $step['term_id'] ?? 0 ) )[ $role ] ?? '';
+			/* translators: 1: category name, 2: percent, 3: price */
+			$text = sprintf( __( 'Category "%1$s": %2$s%% off, %3$s', 'performant-wholesale-prices-for-woocommerce' ), $name, $percent, $amount );
+		} else {
+			$percent = Rules::global_percents()[ $role ] ?? '';
+			/* translators: 1: percent, 2: price */
+			$text = sprintf( __( 'Every product: %1$s%% off, %2$s', 'performant-wholesale-prices-for-woocommerce' ), $percent, $amount );
+		}
+		if ( ! $step['applied'] ) {
+			$text .= ' ' . __( '(not applied: a role price or category percent comes first)', 'performant-wholesale-prices-for-woocommerce' );
+		}
+		return $role . ': ' . $text;
 	}
 }

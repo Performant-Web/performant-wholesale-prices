@@ -22,7 +22,7 @@ final class Api {
 	 * @param int|null        $user_id  User id; null for the current user.
 	 * @param int             $quantity Quantity.
 	 * @return array|null Null for an unknown product.
-	 * @phpstan-return array{price: string, steps: list<array{rule: string, role: string|null, amount: string, applied: bool}>}|null
+	 * @phpstan-return array{price: string, steps: list<array{rule: string, role: string|null, amount: string, applied: bool, term_id?: int}>}|null
 	 */
 	public static function get_price( $product, ?int $user_id = null, int $quantity = 1 ): ?array {
 		$product = $product instanceof \WC_Product ? $product : wc_get_product( $product );
