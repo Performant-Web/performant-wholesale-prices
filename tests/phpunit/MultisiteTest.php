@@ -9,6 +9,7 @@ namespace Performant\WholesalePrices\Tests;
 
 use Performant\WholesalePrices\Plugin;
 use Performant\WholesalePrices\Prices\Cache;
+use Performant\WholesalePrices\Prices\Rules;
 use Performant\WholesalePrices\Prices\Store;
 use Performant\WholesalePrices\Roles\RoleList;
 use Performant\WholesalePrices\Visibility\Gate;
@@ -149,6 +150,47 @@ class MultisiteTest extends WP_UnitTestCase {
 				$this->assertSame( '100', $range['min'] );
 			}
 		);
+	}
+
+	public function test_uninstall_removes_percent_rules_on_each_site_by_its_own_box() {
+		$first_category = $this->percent_data();
+		$second         = $this->on_second_site(
+			function () {
+				update_option( 'perfwhole_keep_data', 'yes' );
+				return $this->percent_data();
+			}
+		);
+
+		if ( ! defined( 'WP_UNINSTALL_PLUGIN' ) ) {
+			// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals -- the constant WordPress defines for uninstall.php.
+			define( 'WP_UNINSTALL_PLUGIN', 'performant-wholesale-prices-for-woocommerce/performant-wholesale-prices-for-woocommerce.php' );
+		}
+		include dirname( __DIR__, 2 ) . '/uninstall.php';
+		wp_cache_flush();
+
+		$this->assertFalse( get_option( Rules::OPTION_GLOBAL ), 'The first site had the box off.' );
+		$this->assertSame( '', get_term_meta( $first_category, Rules::META_CATEGORY, true ) );
+		$this->assertFalse( get_transient( 'perfwhole_import_1' ) );
+		$this->on_second_site(
+			function () use ( $second ) {
+				$this->assertSame( array( 'wholesale' => '10' ), get_option( Rules::OPTION_GLOBAL ), 'The second site ticked the box.' );
+				$this->assertSame( array( 'wholesale' => '15' ), get_term_meta( $second, Rules::META_CATEGORY, true ) );
+				$this->assertIsArray( get_transient( 'perfwhole_import_1' ) );
+			}
+		);
+	}
+
+	/**
+	 * A global percent, a category percent and an import transient on the current site.
+	 *
+	 * @return int The category's term id.
+	 */
+	private function percent_data(): int {
+		$category = self::factory()->term->create( array( 'taxonomy' => 'product_cat' ) );
+		Rules::save_global( array( 'wholesale' => '10' ) );
+		Rules::save_category( $category, array( 'wholesale' => '15' ) );
+		set_transient( 'perfwhole_import_1', array( 'rows' => array() ), HOUR_IN_SECONDS );
+		return $category;
 	}
 
 	/**

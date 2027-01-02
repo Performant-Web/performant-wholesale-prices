@@ -1,7 +1,7 @@
 <?php
 /**
- * Uninstall (SPEC §14): removes the options, role prices, breaks, list prices and price-range transients,
- * unless the owner ticked "Keep data on uninstall"; then only that option goes. Products, orders, every
+ * Uninstall (SPEC §14): removes the options, role prices, breaks, list prices, percent rules (v0.3) and our transients,
+ * unless the owner ticked "Keep data on uninstall"; then only that option goes. Products, categories, orders, every
  * WooCommerce price and the Dealer role (users may hold it) are never touched. On a network, each site
  * is handled by its own box.
  *
@@ -24,21 +24,24 @@ $perfwhole_uninstall_site = static function () {
 		return;
 	}
 
-	$options = array( 'perfwhole_roles', 'perfwhole_visibility', 'perfwhole_visibility_roles', 'perfwhole_login_text', 'perfwhole_denied_text', 'perfwhole_dealer_coupons' );
+	$options = array( 'perfwhole_roles', 'perfwhole_visibility', 'perfwhole_visibility_roles', 'perfwhole_login_text', 'perfwhole_denied_text', 'perfwhole_dealer_coupons', 'perfwhole_global_percent', 'perfwhole_cat_percent_terms' );
 	foreach ( $options as $option ) {
 		delete_option( $option );
 	}
 	foreach ( array( '_perfwhole_prices', '_perfwhole_breaks', '_perfwhole_list_price' ) as $meta_key ) {
 		delete_post_meta_by_key( $meta_key );
 	}
+	delete_metadata( 'term', 0, '_perfwhole_cat_percent', '', true );
 
-	// One query for every price-range transient and its timeout; there is no API to delete transients by prefix.
+	// One query for every price-range and import transient and its timeout; there is no API to delete transients by prefix.
 	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
 	$wpdb->query(
 		$wpdb->prepare(
-			"DELETE FROM {$wpdb->options} WHERE option_name LIKE %s OR option_name LIKE %s",
+			"DELETE FROM {$wpdb->options} WHERE option_name LIKE %s OR option_name LIKE %s OR option_name LIKE %s OR option_name LIKE %s",
 			$wpdb->esc_like( '_transient_perfwhole_vp_' ) . '%',
-			$wpdb->esc_like( '_transient_timeout_perfwhole_vp_' ) . '%'
+			$wpdb->esc_like( '_transient_timeout_perfwhole_vp_' ) . '%',
+			$wpdb->esc_like( '_transient_perfwhole_import_' ) . '%',
+			$wpdb->esc_like( '_transient_timeout_perfwhole_import_' ) . '%'
 		)
 	);
 	wp_cache_delete( 'alloptions', 'options' );

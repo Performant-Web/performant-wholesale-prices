@@ -9,6 +9,7 @@
 namespace Performant\WholesalePrices;
 
 use Performant\WholesalePrices\Coupons\DealerSwitch;
+use Performant\WholesalePrices\Prices\Rules;
 use Performant\WholesalePrices\Prices\Store;
 use Performant\WholesalePrices\Roles\RoleList;
 use Performant\WholesalePrices\Visibility\Gate;
@@ -109,7 +110,8 @@ final class Lifecycle {
 	}
 
 	/**
-	 * How many products and variations hold a role price, a quantity break or a list price. Numbers only.
+	 * How many products and variations hold a role price, a quantity break or a list price, and how many roles and
+	 * categories hold a percent. Numbers only.
 	 *
 	 * @return array<string, string>
 	 */
@@ -124,6 +126,9 @@ final class Lifecycle {
 			__( 'Variations with quantity breaks', 'performant-wholesale-prices-for-woocommerce' ) => (string) $breaks['product_variation'],
 			__( 'Products with a list price', 'performant-wholesale-prices-for-woocommerce' )      => (string) $list['product'],
 			__( 'Variations with a list price', 'performant-wholesale-prices-for-woocommerce' )    => (string) $list['product_variation'],
+			__( 'Percent for every product', 'performant-wholesale-prices-for-woocommerce' )       => self::roles_set( count( Rules::global_percents() ) ),
+			// Counted from the autoloaded list of categories with a percent: no query, and no name or percent (F12).
+			__( 'Categories with a percent', 'performant-wholesale-prices-for-woocommerce' )       => (string) count( Rules::category_ids() ),
 		);
 	}
 
@@ -229,6 +234,16 @@ final class Lifecycle {
 	 */
 	private static function list_or_none( array $slugs ): string {
 		return empty( $slugs ) ? __( 'none', 'performant-wholesale-prices-for-woocommerce' ) : implode( ', ', $slugs );
+	}
+
+	/**
+	 * "set for N roles".
+	 *
+	 * @param int $count How many roles have a value.
+	 */
+	private static function roles_set( int $count ): string {
+		/* translators: %d: number of roles. */
+		return sprintf( _n( 'set for %d role', 'set for %d roles', $count, 'performant-wholesale-prices-for-woocommerce' ), $count );
 	}
 
 	/**

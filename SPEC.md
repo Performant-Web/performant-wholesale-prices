@@ -239,7 +239,7 @@ Terms. A **dealer role** is a role the owner listed in settings. A **role price*
     - [ ] Given a list price at or below a role price, then the editor warns.
     - [ ] Given a multi-currency plugin is active (§11), then Site Health reports "Role prices are in the store's base currency".
     - [ ] Given Site Health, then one test lists the products with a warning, up to 20, with a link to each.
-    - [ ] Given "Copy diagnostics", then the text holds versions, settings and counts, and no product, customer or price.
+    - [ ] Given "Copy diagnostics", then the text holds versions, settings and counts (v0.3: "Percent for every product: set for N roles", "Categories with a percent: N"), and no product, customer, category name, price or percent.
 13. **F13: Leak paths.** Each path in §9 "Leak paths" has one test that fetches it as a visitor and as a customer of another role, with a dealer price and a hidden price set, and asserts the strings are absent.
     - [ ] Given each path in §9, when requested as a visitor, then no dealer price, break table, list price or hidden price appears in the response.
     - [ ] Given a page cache in front of the site (the CI fixture uses a page-caching drop-in), when a dealer opens a product page and then a visitor opens it, then the visitor's page shows the visitor's price.
@@ -290,6 +290,7 @@ Terms. A **dealer role** is a role the owner listed in settings. A **role price*
 | List price | post meta `_perfwhole_list_price` | none | Same |
 | Global percent per role (v0.3) | option `perfwhole_global_percent` (role → percent), autoloaded | not set | Same |
 | Category percent per role (v0.3) | term meta `_perfwhole_cat_percent` on `product_cat` terms (role → percent), with the autoloaded option `perfwhole_cat_percent_terms` listing those terms, so a store without category percents reads no categories | none | Same |
+| Import in progress (v0.3) | transient `perfwhole_import_{user_id}`, one hour | none | Same |
 | The Dealer role | a WordPress role `perfwhole_dealer`, created only by the button | not created | **No:** users may hold it; the owner deletes it in their role tool (§14) |
 | Keep data on uninstall | option `perfwhole_keep_data` | off | Yes |
 
@@ -400,7 +401,7 @@ Edge cases to test: a user with two dealer roles (lowest price wins); a role un-
 - **Install:** a requirement check that shows a notice on the Plugins screen, and does nothing else, when WooCommerce is missing or too old. No role is chosen or created; prices are the store's for everyone until the owner chooses.
 - **Upgrade:** meta keys never change name; a later version adds, never renames. No upgrade is needed from 0.1.
 - **Deactivate:** keeps all data and the Dealer role; everyone pays the store's prices and sees what they saw before install. Existing orders are unchanged.
-- **Uninstall:** removes the options, prices, breaks, list prices and transients, unless "Keep data on uninstall" was ticked; products and orders are never touched; the Dealer role is not removed, because users may hold it. The box is "Keep data on uninstall" on WooCommerce → Wholesale Prices, off by default; with it ticked only the box's own option is removed. On a network, each site follows its own box.
+- **Uninstall:** removes the options, prices, breaks, list prices, percent rules (the global option, the category term meta and its list) and transients (price ranges and imports), unless "Keep data on uninstall" was ticked; products, categories and orders are never touched; the Dealer role is not removed, because users may hold it. The box is "Keep data on uninstall" on WooCommerce → Wholesale Prices, off by default; with it ticked only the box's own option is removed. On a network, each site follows its own box.
 
 ## 15. Open questions
 

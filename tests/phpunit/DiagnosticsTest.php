@@ -9,6 +9,7 @@ namespace Performant\WholesalePrices\Tests;
 
 use Performant\WholesalePrices\Admin\Settings;
 use Performant\WholesalePrices\Lifecycle;
+use Performant\WholesalePrices\Prices\Rules;
 use Performant\WholesalePrices\Prices\Store;
 use Performant\WholesalePrices\Roles\RoleList;
 use Performant\WholesalePrices\Visibility\Gate;
@@ -34,6 +35,8 @@ class DiagnosticsTest extends WP_UnitTestCase {
 		delete_option( RoleList::OPTION );
 		delete_option( Gate::MODE_OPTION );
 		delete_option( Gate::LOGIN_OPTION );
+		delete_option( Rules::OPTION_GLOBAL );
+		delete_option( Rules::OPTION_CATEGORIES );
 		$_POST = array();
 		parent::tear_down();
 	}
@@ -117,5 +120,41 @@ class DiagnosticsTest extends WP_UnitTestCase {
 		$html = ob_get_clean();
 
 		$this->assertSame( '', $html );
+	}
+
+	public function test_percent_rules_are_counted_without_a_percent_or_a_category_name() {
+		add_role( 'retailer', 'Retailer' );
+		update_option( RoleList::OPTION, array( 'wholesale', 'retailer' ) );
+		Rules::save_global(
+			array(
+				'wholesale' => '12.34',
+				'retailer'  => '5.67',
+			)
+		);
+		foreach ( array( 'Secret Fasteners', 'Secret Hinges', 'Secret Bolts' ) as $name ) {
+			$term = self::factory()->term->create(
+				array(
+					'taxonomy' => 'product_cat',
+					'name'     => $name,
+				)
+			);
+			Rules::save_category( $term, array( 'wholesale' => '43.21' ) );
+		}
+
+		$text = $this->site_health_text();
+		remove_role( 'retailer' );
+
+		$this->assertStringContainsString( 'Percent for every product: set for 2 roles', $text );
+		$this->assertStringContainsString( 'Categories with a percent: 3', $text );
+		foreach ( array( '12.34', '5.67', '43.21', 'Secret' ) as $secret ) {
+			$this->assertStringNotContainsString( $secret, $text );
+		}
+	}
+
+	public function test_no_percent_rules_count_as_zero() {
+		$text = $this->site_health_text();
+
+		$this->assertStringContainsString( 'Percent for every product: set for 0 roles', $text );
+		$this->assertStringContainsString( 'Categories with a percent: 0', $text );
 	}
 }
