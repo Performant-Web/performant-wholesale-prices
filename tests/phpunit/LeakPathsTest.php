@@ -16,6 +16,9 @@ require_once __DIR__ . '/fixtures/leak-paths-fixture.php';
 
 use Automattic\WooCommerce\Internal\StructuredData\ProductOpenGraphTags;
 use Performant\WholesalePrices\Prices\Cache;
+use Performant\WholesalePrices\Prices\Rules;
+use Performant\WholesalePrices\Prices\Store;
+use WC_Product_Variable;
 use WP_REST_Request;
 use WP_UnitTestCase;
 
@@ -281,6 +284,82 @@ class LeakPathsTest extends WP_UnitTestCase {
 			foreach ( self::NEEDLES as $needle ) {
 				$this->assertStringNotContainsString( $needle, $text, "L12 cache served $who the dealer's $needle" );
 			}
+		}
+	}
+
+	/**
+	 * Percent-only fixture: no role price, store price 85, global 5% and a category 10% for Wholesale.
+	 * The dealer pays 76.50 in the category and 80.75 elsewhere (F5).
+	 */
+	private function percent_only(): void {
+		$tools = (int) wp_insert_term( 'Tools', 'product_cat' )['term_id'];
+		Rules::save_global( array( 'wholesale' => '5' ) );
+		Rules::save_category( $tools, array( 'wholesale' => '10' ) );
+		$variation_id = wc_get_product( $this->variable->get_id() )->get_children()[0];
+		foreach ( array( $this->simple->get_id(), $this->variable->get_id(), $variation_id ) as $id ) {
+			Store::save_prices( $id, array( 'wholesale' => '' ) );
+		}
+		Store::save_breaks( $this->simple->get_id(), array( 'wholesale' => array() ) );
+		Store::save_list_price( $this->simple->get_id(), '' );
+		$this->simple->set_sale_price( '85' );
+		$this->simple->set_category_ids( array( $tools ) );
+		$this->simple->save();
+		$variation = wc_get_product( $variation_id );
+		$variation->set_sale_price( '85' );
+		$variation->save();
+		$this->variable->set_category_ids( array() );
+		$this->variable->save();
+		WC_Product_Variable::sync( $this->variable->get_id() );
+		wc_delete_product_transients( $this->variable->get_id() );
+	}
+
+	public function test_percent_prices_reach_only_the_dealer_on_l2_to_l7_and_l12() {
+		$this->percent_only();
+		$needles = array( '76.50', '80.75', '7650', '8075' );
+		$paths   = array(
+			'L2'  => function () {
+				return $this->page( $this->simple ) . $this->page( $this->variable ) . do_shortcode( '[products ids="' . $this->simple->get_id() . ',' . $this->variable->get_id() . '"]' );
+			},
+			'L3'  => function () {
+				$product = wc_get_product( $this->variable->get_id() );
+				return wp_json_encode( $product->get_available_variations() );
+			},
+			'L4'  => function () {
+				WC()->cart->add_to_cart( $this->simple->get_id() );
+				WC()->cart->calculate_totals();
+				ob_start();
+				woocommerce_mini_cart();
+				return ob_get_clean() . wp_json_encode( apply_filters( 'woocommerce_add_to_cart_fragments', array() ) );
+			},
+			'L5'  => function () {
+				WC()->cart->add_to_cart( $this->simple->get_id() );
+				return $this->body( new WP_REST_Request( 'GET', '/wc/store/v1/products/' . $this->simple->get_id() ) )
+					. $this->body( new WP_REST_Request( 'GET', '/wc/store/v1/cart' ) );
+			},
+			'L6'  => function () {
+				return $this->body( new WP_REST_Request( 'GET', '/wc/v3/products/' . $this->simple->get_id() ) )
+					. $this->body( new WP_REST_Request( 'GET', '/wc/v3/products/' . $this->variable->get_id() . '/variations' ) );
+			},
+			'L7'  => function () {
+				$product = wc_get_product( $this->simple->get_id() );
+				// phpcs:ignore WordPress.WP.GlobalVariablesOverride -- the template global.
+				$GLOBALS['product'] = $product;
+				WC()->structured_data->generate_product_data( $product );
+				$data = WC()->structured_data->get_data();
+				$tags = apply_filters( 'woocommerce_open_graph_tags', wc_get_container()->get( ProductOpenGraphTags::class )->get_tags( $product ), $product );
+				return wp_json_encode( end( $data ) ) . wp_json_encode( $tags );
+			},
+			'L12' => function () {
+				$product = wc_get_product( $this->variable->get_id() );
+				return wp_json_encode( $product->get_variation_prices( true ) ) . $product->get_price_html();
+			},
+		);
+
+		$this->dealer();
+		$this->assertStringContainsString( '76.50', $paths['L2'](), 'the dealer sees the category percent price' );
+		$this->assertStringContainsString( '80.75', wp_json_encode( wc_get_product( $this->variable->get_id() )->get_variation_prices( true ) ) . $paths['L3'](), 'the dealer sees the global percent price' );
+		foreach ( $paths as $path => $fetch ) {
+			$this->assert_clean_for_others( $fetch, "$path percent", $needles );
 		}
 	}
 }

@@ -24,6 +24,11 @@ final class Cache {
 		add_filter( 'woocommerce_get_variation_prices_hash', array( self::class, 'prices_hash' ) );
 		add_action( 'woocommerce_delete_product_transients', array( self::class, 'delete_for_product' ) );
 		add_action( 'update_option_' . RoleList::OPTION, array( self::class, 'bump_version' ) );
+		add_action( 'update_option_' . Rules::OPTION_GLOBAL, array( self::class, 'bump_version' ) );
+		add_action( 'add_option_' . Rules::OPTION_GLOBAL, array( self::class, 'bump_version' ) );
+		add_action( 'added_term_meta', array( self::class, 'term_meta_changed' ), 10, 3 );
+		add_action( 'updated_term_meta', array( self::class, 'term_meta_changed' ), 10, 3 );
+		add_action( 'deleted_term_meta', array( self::class, 'term_meta_changed' ), 10, 3 );
 		add_action( 'template_redirect', array( self::class, 'mark_dealer_page_private' ) );
 	}
 
@@ -39,6 +44,8 @@ final class Cache {
 			return $hash;
 		}
 		$hash[] = 'perfwhole_roles:' . $roles;
+		// WooCommerce 11 no longer drops stored prices when the product transient version changes, so key by it.
+		$hash[] = 'perfwhole_version:' . self::version( false );
 		return $hash;
 	}
 
@@ -83,6 +90,20 @@ final class Cache {
 	 */
 	public static function bump_version(): void {
 		self::version( true );
+	}
+
+	/**
+	 * A category percent changed: make every stored range stale.
+	 *
+	 * @param mixed $meta_id  Meta id (or ids).
+	 * @param mixed $term_id  Term id.
+	 * @param mixed $meta_key Meta key.
+	 */
+	public static function term_meta_changed( $meta_id, $term_id = 0, $meta_key = '' ): void {
+		unset( $meta_id, $term_id );
+		if ( Rules::META_CATEGORY === $meta_key ) {
+			self::bump_version();
+		}
 	}
 
 	/**

@@ -9,6 +9,7 @@ namespace Performant\WholesalePrices\Tests;
 
 use Performant\WholesalePrices\Admin\Warnings;
 use Performant\WholesalePrices\Prices\Display;
+use Performant\WholesalePrices\Prices\Rules;
 use Performant\WholesalePrices\Prices\Store;
 use WC_Product_Simple;
 use WC_Product_Variable;
@@ -223,5 +224,34 @@ class WarningsTest extends WP_UnitTestCase {
 		$this->assertSame( 'recommended', $result['status'] );
 		$this->assertSame( "Role prices are in the store's base currency", $result['label'] );
 		$this->assertStringContainsString( get_option( 'woocommerce_currency' ), $result['description'] );
+	}
+
+	public function test_break_not_below_the_category_percent_price_warns(): void {
+		$tools = (int) wp_insert_term( 'Tools', 'product_cat' )['term_id'];
+		Rules::save_category( $tools, array( 'wholesale' => '10' ) );
+		$product = new WC_Product_Simple();
+		$product->set_name( 'Widget' );
+		$product->set_regular_price( '100' );
+		$product->set_sale_price( '85' );
+		$product->set_category_ids( array( $tools ) );
+		$product->save();
+		$id = $product->get_id();
+
+		Store::save_breaks( $id, array( 'wholesale' => array( self::row( 12, '78' ) ) ) );
+		$text = $this->text( Warnings::for_product( $product ) );
+		$this->assertStringContainsString( 'Break from 12 is not below the category price for Wholesale', $text );
+		$this->assertSame( '78', Store::breaks( $id )['wholesale'][0]['price'], 'the value stays as typed' );
+
+		Store::save_breaks( $id, array( 'wholesale' => array( self::row( 12, '72' ) ) ) );
+		$this->assertStringNotContainsString( 'not below the category price', $this->text( Warnings::for_product( $product ) ) );
+		delete_option( Rules::OPTION_CATEGORIES );
+	}
+
+	public function test_break_not_below_the_global_percent_price_warns(): void {
+		Rules::save_global( array( 'wholesale' => '5' ) );
+		$product = $this->simple();
+		Store::save_breaks( $product->get_id(), array( 'wholesale' => array( self::row( 6, '95' ) ) ) );
+		$this->assertStringContainsString( 'not below the every product price for Wholesale', $this->text( Warnings::for_product( $product ) ) );
+		delete_option( Rules::OPTION_GLOBAL );
 	}
 }
