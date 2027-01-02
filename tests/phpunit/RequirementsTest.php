@@ -82,7 +82,7 @@ class RequirementsTest extends WP_UnitTestCase {
 	}
 
 	public function test_woocommerce_gate_stops_boot_before_any_component_hooks() {
-		$booted = new \ReflectionProperty( Plugin::class, 'booted' );
+		$booted = perfwhole_accessible( new \ReflectionProperty( Plugin::class, 'booted' ) );
 		$booted->setValue( null, false );
 		$loaded_before = did_action( 'perfwhole_loaded' );
 

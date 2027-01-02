@@ -70,14 +70,12 @@ class VariationFieldsTest extends WP_UnitTestCase {
 
 	private function clear_errors(): void {
 		delete_option( 'woocommerce_meta_box_errors' );
-		$prop = new \ReflectionProperty( WC_Admin_Meta_Boxes::class, 'meta_box_errors' );
-		$prop->setAccessible( true );
+		$prop = perfwhole_accessible( new \ReflectionProperty( WC_Admin_Meta_Boxes::class, 'meta_box_errors' ) );
 		$prop->setValue( null, array() );
 	}
 
 	private function errors(): string {
-		$prop = new \ReflectionProperty( WC_Admin_Meta_Boxes::class, 'meta_box_errors' );
-		$prop->setAccessible( true );
+		$prop = perfwhole_accessible( new \ReflectionProperty( WC_Admin_Meta_Boxes::class, 'meta_box_errors' ) );
 		return implode( ' | ', (array) $prop->getValue() );
 	}
 

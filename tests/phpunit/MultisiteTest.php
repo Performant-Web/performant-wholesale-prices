@@ -190,8 +190,7 @@ class MultisiteTest extends WP_UnitTestCase {
 	 * @return \ReflectionProperty
 	 */
 	private function booted_flag() {
-		$booted = new \ReflectionProperty( Plugin::class, 'booted' );
-		$booted->setAccessible( true );
+		$booted = perfwhole_accessible( new \ReflectionProperty( Plugin::class, 'booted' ) );
 		return $booted;
 	}
 
