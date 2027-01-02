@@ -41,14 +41,13 @@ final class Resolver {
 		$best = new Result( $store, null, 'store', array() );
 		if ( $product->is_type( array( 'simple', 'variation' ) ) ) {
 			foreach ( array_unique( $roles ) as $role ) {
-				$candidate = self::candidate( $product, (string) $role, $quantity );
-				if ( null === $candidate ) {
+				list( $winner, $role_steps ) = self::candidate( $product, (string) $role, $quantity, $store );
+				$steps                       = array_merge( $steps, $role_steps );
+				if ( null === $winner ) {
 					continue;
 				}
-				list( $amount, $source ) = $candidate;
-				$wins                    = (float) $amount <= (float) $store;
-				$steps[]                 = self::step( $wins ? $source : 'role-ignored', (string) $role, $amount, $wins );
-				if ( $wins && ( 'store' === $best->source || (float) $amount < (float) $best->price ) ) {
+				list( $amount, $source ) = $winner;
+				if ( 'store' === $best->source || (float) $amount < (float) $best->price ) {
 					$best = new Result( $amount, (string) $role, $source, array() );
 				}
 			}
@@ -78,7 +77,7 @@ final class Resolver {
 	 * @param string[]   $roles    Roles.
 	 * @param int        $quantity Quantity.
 	 * @param array      $steps    Steps so far.
-	 * @phpstan-param list<array{rule: string, role: string|null, amount: string, applied: bool}> $steps
+	 * @phpstan-param list<array{rule: string, role: string|null, amount: string, applied: bool, term_id?: int}> $steps
 	 */
 	private static function filtered( Result $best, string $store, WC_Product $product, array $roles, int $quantity, array $steps ): Result {
 		/**
@@ -98,39 +97,81 @@ final class Resolver {
 	}
 
 	/**
-	 * The break or role price for one role, and which it is; null when the role has neither.
+	 * One role's price and the steps that explain it. In order: a break reached at this quantity, the product or
+	 * variation role price, the category percent, the global percent (SPEC §7). A break or role price above the
+	 * store price is ignored as if blank; later rules are recorded as not applied.
 	 *
 	 * @param WC_Product $product  Product or variation.
 	 * @param string     $role     Role slug.
 	 * @param int        $quantity Quantity.
-	 * @return array|null
-	 * @phpstan-return array{0: string, 1: string}|null
+	 * @param string     $store    The store's current price.
+	 * @return array
+	 * @phpstan-return array{0: array{0: string, 1: string}|null, 1: list<array{rule: string, role: string|null, amount: string, applied: bool, term_id?: int}>}
 	 */
-	private static function candidate( WC_Product $product, string $role, int $quantity ): ?array {
+	private static function candidate( WC_Product $product, string $role, int $quantity, string $store ): array {
+		$winner = null;
+		$steps  = array();
+		foreach ( self::fixed( $product, $role, $quantity ) as $found ) {
+			$wins    = (float) $found[0] <= (float) $store;
+			$steps[] = self::step( $wins ? $found[1] : 'role-ignored', $role, $found[0], $wins );
+			if ( $wins ) {
+				$winner = $found;
+				break;
+			}
+		}
+
+		$category = Rules::category_price( $product, $role, $store );
+		if ( null !== $category ) {
+			$wins            = null === $winner && (float) $category[0] <= (float) $store;
+			$step            = self::step( 'category', $role, $category[0], $wins );
+			$step['term_id'] = $category[1];
+			$steps[]         = $step;
+			$winner          = $wins ? array( $category[0], 'category' ) : $winner;
+		}
+
+		$global = Rules::global_price( $product, $role, $store );
+		if ( null !== $global ) {
+			$wins    = null === $winner && (float) $global <= (float) $store;
+			$steps[] = self::step( 'global', $role, $global, $wins );
+			$winner  = $wins ? array( $global, 'global' ) : $winner;
+		}
+		return array( $winner, $steps );
+	}
+
+	/**
+	 * The role's break reached at this quantity and its role price, in that order, each where set.
+	 *
+	 * @param WC_Product $product  Product or variation.
+	 * @param string     $role     Role slug.
+	 * @param int        $quantity Quantity.
+	 * @return array
+	 * @phpstan-return list<array{0: string, 1: string}>
+	 */
+	private static function fixed( WC_Product $product, string $role, int $quantity ): array {
 		$ids = array( $product->get_id() );
 		if ( $product->get_parent_id() > 0 ) {
 			$ids[] = $product->get_parent_id();
 		}
 
-		$break = null;
+		$found = array();
 		foreach ( $ids as $id ) {
 			$rows = Store::breaks( $id )[ $role ] ?? array();
 			if ( array() !== $rows ) {
 				$break = self::break_price( $rows, $quantity );
+				if ( null !== $break ) {
+					$found[] = array( $break, 'break' );
+				}
 				break;
 			}
 		}
-		if ( null !== $break ) {
-			return array( $break, 'break' );
-		}
-
 		foreach ( $ids as $id ) {
 			$price = Store::prices( $id )[ $role ] ?? '';
 			if ( '' !== $price ) {
-				return array( $price, 'role' );
+				$found[] = array( $price, 'role' );
+				break;
 			}
 		}
-		return null;
+		return $found;
 	}
 
 	/**
@@ -161,7 +202,7 @@ final class Resolver {
 	 * @param string      $amount  Amount.
 	 * @param bool        $applied Whether it was used.
 	 * @return array
-	 * @phpstan-return array{rule: string, role: string|null, amount: string, applied: bool}
+	 * @phpstan-return array{rule: string, role: string|null, amount: string, applied: bool, term_id?: int}
 	 */
 	private static function step( string $rule, ?string $role, string $amount, bool $applied ): array {
 		return array(

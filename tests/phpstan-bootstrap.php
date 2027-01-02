@@ -25,6 +25,21 @@ if ( ! function_exists( 'wc_get_price_decimals' ) ) {
 	}
 }
 
+if ( ! function_exists( 'wc_get_price_decimal_separator' ) ) {
+	function wc_get_price_decimal_separator(): string {
+		return '.';
+	}
+}
+
+if ( ! function_exists( 'wc_get_product_cat_ids' ) ) {
+	/**
+	 * @return int[]
+	 */
+	function wc_get_product_cat_ids( int $product_id ): array {
+		return array();
+	}
+}
+
 // WooCommerce classes and functions the product fields and the resolver call, for PHPStan only.
 if ( ! class_exists( 'WC_Product' ) ) {
 	class WC_Product {
