@@ -7,6 +7,7 @@
 
 namespace Performant\WholesalePrices\Tests;
 
+use Performant\WholesalePrices\Prices\Rules;
 use Performant\WholesalePrices\Prices\Store;
 use Performant\WholesalePrices\Roles\RoleList;
 use Performant\WholesalePrices\Storefront\BreakTable;
@@ -200,5 +201,22 @@ class ListPriceTest extends WP_UnitTestCase {
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'wholesale' ) ) );
 		BreakTable::add_variation_table( array( 'price_html' => '' ), wc_get_product( $parent->get_id() ), $variation );
 		$this->assertTrue( wp_script_is( 'perfwhole-break-table', 'enqueued' ) );
+	}
+
+	public function test_percent_only_dealer_sees_the_percent_price_and_margin() {
+		$tools = (int) wp_insert_term( 'Tools', 'product_cat' )['term_id'];
+		Rules::save_category( $tools, array( 'wholesale' => '10' ) );
+		$product = new WC_Product_Simple();
+		$product->set_status( 'publish' );
+		$product->set_regular_price( '100' );
+		$product->set_sale_price( '85' );
+		$product->set_category_ids( array( $tools ) );
+		$product->save();
+		Store::save_list_price( $product->get_id(), '120' );
+		$html = $this->page( $product, 'wholesale' );
+		$this->assertStringContainsString( 'Your price', $html );
+		$this->assertStringContainsString( '76.50', $html );
+		$this->assertMatchesRegularExpression( '/43\.50<\/span>.*\(36%\)/s', $html );
+		delete_option( Rules::OPTION_CATEGORIES );
 	}
 }

@@ -7,6 +7,7 @@
 
 namespace Performant\WholesalePrices\Tests;
 
+use Performant\WholesalePrices\Prices\Rules;
 use Performant\WholesalePrices\Prices\Store;
 use Performant\WholesalePrices\Roles\RoleList;
 use Performant\WholesalePrices\Storefront\BreakTable;
@@ -347,5 +348,31 @@ class BreaksTest extends WP_UnitTestCase {
 		$this->login( 'wholesale' );
 		$this->page_load_queries( wc_get_product( $parent->get_id() ) );
 		$this->assertFalse( wp_script_is( 'perfwhole-break-table', 'enqueued' ) );
+	}
+
+	public function test_a_percent_only_dealer_gets_the_percent_price_and_the_break() {
+		$tools = (int) wp_insert_term( 'Tools', 'product_cat' )['term_id'];
+		Rules::save_category( $tools, array( 'wholesale' => '10' ) );
+		$product = new WC_Product_Simple();
+		$product->set_status( 'publish' );
+		$product->set_regular_price( '100' );
+		$product->set_sale_price( '85' );
+		$product->set_category_ids( array( $tools ) );
+		$product->save();
+		Store::save_breaks( $product->get_id(), array( 'wholesale' => self::rows( array( 12 => '72' ) ) ) );
+		$this->assertSame(
+			array(
+				array(
+					'from'  => 1,
+					'price' => 76.5,
+				),
+				array(
+					'from'  => 12,
+					'price' => 72.0,
+				),
+			),
+			BreakTable::rows( $product, array( 'wholesale' ) )
+		);
+		delete_option( Rules::OPTION_CATEGORIES );
 	}
 }

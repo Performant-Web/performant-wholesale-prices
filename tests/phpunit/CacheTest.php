@@ -10,6 +10,8 @@
 namespace Performant\WholesalePrices\Tests;
 
 use Performant\WholesalePrices\Prices\Cache;
+use Performant\WholesalePrices\Prices\Display;
+use Performant\WholesalePrices\Prices\Rules;
 use Performant\WholesalePrices\Prices\Store;
 use WC_Product_Variable;
 use WP_UnitTestCase;
@@ -150,5 +152,87 @@ class CacheTest extends WP_UnitTestCase {
 		$this->assertTrue( defined( 'DONOTCACHEPAGE' ) );
 		$this->assertStringContainsString( 'private', $headers['Cache-Control'] );
 		$this->assertStringContainsString( 'no-store', $headers['Cache-Control'] );
+	}
+
+	public function test_percent_changes_make_the_stored_range_stale() {
+		$product = $this->variable_product();
+		$calls   = 0;
+		$compute = static function () use ( &$calls ) {
+			++$calls;
+			return array( 'min' => '1' );
+		};
+		$read    = static function () use ( $product, $compute ) {
+			Cache::range( $product, array( 'wholesale' ), $compute );
+		};
+		$read();
+		$read();
+		$this->assertSame( 1, $calls );
+
+		Rules::save_global( array( 'wholesale' => '5' ) );
+		$read();
+		$this->assertSame( 2, $calls, 'a new global percent' );
+		Rules::save_global( array( 'wholesale' => '6' ) );
+		$read();
+		$this->assertSame( 3, $calls, 'a changed global percent' );
+
+		$term = (int) wp_insert_term( 'Tools', 'product_cat' )['term_id'];
+		Rules::save_category( $term, array( 'wholesale' => '10' ) );
+		$read();
+		$this->assertSame( 4, $calls, 'a new category percent' );
+		Rules::save_category( $term, array( 'wholesale' => '12' ) );
+		$read();
+		$this->assertSame( 5, $calls, 'a changed category percent' );
+		Rules::save_category( $term, array( 'wholesale' => '' ) );
+		$read();
+		$this->assertSame( 6, $calls, 'a removed category percent' );
+		$read();
+		$this->assertSame( 6, $calls );
+		update_term_meta( $term, 'unrelated', '1' );
+		$read();
+		$this->assertSame( 6, $calls, 'other term meta leaves the cache alone' );
+		delete_option( Rules::OPTION_GLOBAL );
+	}
+
+	public function test_a_dealers_variable_range_follows_percent_and_category_changes() {
+		Display::register();
+		$term_a = (int) wp_insert_term( 'Tools', 'product_cat' )['term_id'];
+		$term_b = (int) wp_insert_term( 'Other', 'product_cat' )['term_id'];
+		Rules::save_category( $term_a, array( 'wholesale' => '10' ) );
+		$attribute = new \WC_Product_Attribute();
+		$attribute->set_name( 'Size' );
+		$attribute->set_options( array( 'a' ) );
+		$attribute->set_visible( true );
+		$attribute->set_variation( true );
+		$product = new WC_Product_Variable();
+		$product->set_status( 'publish' );
+		$product->set_attributes( array( $attribute ) );
+		$product->save();
+		$variation = new \WC_Product_Variation();
+		$variation->set_parent_id( $product->get_id() );
+		$variation->set_attributes( array( 'size' => 'a' ) );
+		$variation->set_regular_price( '100' );
+		$variation->set_status( 'publish' );
+		$variation->save();
+		WC_Product_Variable::sync( $product->get_id() );
+
+		wp_set_current_user( $this->user( array( 'wholesale' ) ) );
+		$max = function () use ( $product ): string {
+			$prices = wc_get_product( $product->get_id() )->get_variation_prices( true )['price'];
+			return (string) max( $prices );
+		};
+
+		$this->assertEqualsWithDelta( 100.0, (float) $max(), 0.001, 'no percent applies yet' );
+		$product->set_category_ids( array( $term_a ) );
+		$product->save();
+		$this->assertEqualsWithDelta( 90.0, (float) $max(), 0.001, 'the product moved into the category' );
+		Rules::save_category( $term_a, array( 'wholesale' => '20' ) );
+		$this->assertEqualsWithDelta( 80.0, (float) $max(), 0.001, 'the category percent changed' );
+		$product->set_category_ids( array( $term_b ) );
+		$product->save();
+		$this->assertEqualsWithDelta( 100.0, (float) $max(), 0.001, 'the product left the category' );
+		Rules::save_global( array( 'wholesale' => '5' ) );
+		$this->assertEqualsWithDelta( 95.0, (float) $max(), 0.001, 'the global percent changed' );
+		delete_option( Rules::OPTION_GLOBAL );
+		delete_option( Rules::OPTION_CATEGORIES );
 	}
 }

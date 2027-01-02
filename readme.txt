@@ -43,6 +43,7 @@ What was tested: a page cache that keys pages by URL and ignores cookies, so it 
 
 = 0.3.0 =
 * Category and global percent prices per role: a percent off the store's current price, on a product category or on every product. A role price or a break comes first, then the category, then the global percent; never above the store's price. The Price check screen shows each step. The settings screen has a "Percent off for every product" field for each dealer role, and the product category screens have a "Wholesale percent off" field for each.
+* Prices for dealers now refresh when a percent or a category percent changes, and the product editor warns when a quantity break is not below the category or global percent price.
 * WP-CLI: `wp performant-wholesale export` writes role prices and quantity breaks as a CSV file (one row per product or variation and dealer role).
 * WooCommerce → Wholesale import and export: download the CSV, upload an edited file and read the per-row report; nothing changes until you press Import. Files over 5,000 rows need WP-CLI.
 

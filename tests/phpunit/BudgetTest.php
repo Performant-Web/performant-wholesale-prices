@@ -9,6 +9,7 @@ namespace Performant\WholesalePrices\Tests;
 
 use Performant\WholesalePrices\Prices\CartPricing;
 use Performant\WholesalePrices\Prices\Display;
+use Performant\WholesalePrices\Prices\Rules;
 use Performant\WholesalePrices\Prices\Store;
 use Performant\WholesalePrices\Roles\RoleList;
 use Performant\WholesalePrices\Storefront\BreakTable;
@@ -99,6 +100,22 @@ class BudgetTest extends WP_UnitTestCase {
 		$this->assertLessThanOrEqual( $without + 2, $with );
 	}
 
+	public function test_dealer_with_a_category_percent_on_every_product_adds_at_most_two_queries() {
+		$term = (int) wp_insert_term( 'Tools', 'product_cat' )['term_id'];
+		Rules::save_category( $term, array( 'wholesale' => '10' ) );
+		foreach ( wc_get_products( array( 'limit' => -1, 'return' => 'ids' ) ) as $id ) { // phpcs:ignore Universal.Arrays.MixedArrayKeyTypes, WordPress.Arrays.ArrayDeclarationSpacing
+			Store::save_prices( $id, array( 'wholesale' => '' ) );
+			wp_set_object_terms( $id, array( $term ), 'product_cat' );
+		}
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'wholesale' ) ) );
+		$this->unhook();
+		$without = $this->shop_queries();
+		Display::register();
+		$with = $this->shop_queries();
+		delete_option( Rules::OPTION_CATEGORIES );
+		$this->assertLessThanOrEqual( $without + 2, $with );
+	}
+
 	/**
 	 * Queries to build the price range and variation data of a 30-variation product with a cold cache.
 	 *
@@ -115,6 +132,14 @@ class BudgetTest extends WP_UnitTestCase {
 	}
 
 	public function test_dealer_variable_product_adds_at_most_two_queries() {
+		$this->assert_variable_within_budget( false );
+	}
+
+	public function test_dealer_variable_product_with_a_category_percent_adds_at_most_two_queries() {
+		$this->assert_variable_within_budget( true );
+	}
+
+	private function assert_variable_within_budget( bool $percent ): void {
 		$options = array();
 		for ( $i = 0; $i < 30; $i++ ) {
 			$options[] = 'v' . $i;
@@ -135,7 +160,12 @@ class BudgetTest extends WP_UnitTestCase {
 			$variation->set_regular_price( '100' );
 			$variation->set_status( 'publish' );
 			$variation->save();
-			Store::save_prices( $variation->get_id(), array( 'wholesale' => '80' ) );
+			Store::save_prices( $variation->get_id(), array( 'wholesale' => $percent ? '' : '80' ) );
+		}
+		if ( $percent ) {
+			$term = (int) wp_insert_term( 'Tools', 'product_cat' )['term_id'];
+			Rules::save_category( $term, array( 'wholesale' => '10' ) );
+			wp_set_object_terms( $parent->get_id(), array( $term ), 'product_cat' );
 		}
 		WC_Product_Variable::sync( $parent->get_id() );
 		Display::register();
@@ -144,6 +174,7 @@ class BudgetTest extends WP_UnitTestCase {
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'wholesale' ) ) );
 		$dealer = $this->variable_queries( $parent->get_id() );
 		$this->assertLessThanOrEqual( $visitor + 2, $dealer );
+		delete_option( Rules::OPTION_CATEGORIES );
 	}
 
 	/**

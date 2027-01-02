@@ -274,6 +274,9 @@ final class Warnings {
 				$warnings[] = sprintf( __( "%1\$s price on %2\$s is above the regular price, so %1\$s customers pay the store's price.", 'performant-wholesale-prices-for-woocommerce' ), $name, $label );
 			}
 			array_push( $warnings, ...self::break_warnings( $rows, $price, $name, $label, $rules ) );
+			if ( '' === $price ) {
+				array_push( $warnings, ...BreakWarnings::for_role( $item, $role, $name, $rows ) );
+			}
 			if ( '' !== $price && null !== $list && (float) $list <= (float) $price ) {
 				/* translators: 1: product name, 2: role name */
 				$warnings[] = sprintf( __( 'List price on %1$s is not above the %2$s price, so dealers see no margin.', 'performant-wholesale-prices-for-woocommerce' ), $label, $name );
